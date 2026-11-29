@@ -686,14 +686,24 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                         <div
                           style={{
                             maxWidth: '72%',
-                            padding: '10px 14px',
+                            padding: !msg.text && msg.attachments && msg.attachments.length > 0 ? 0 : '10px 14px',
                             borderRadius: 10,
                             fontSize: '0.88rem',
                             lineHeight: 1.5,
                             whiteSpace: 'pre-wrap',
                             wordBreak: 'break-word',
-                            background: isAdmin ? 'var(--accent-gold-light)' : 'var(--bg-surface)',
-                            border: isAdmin ? '1px solid var(--accent-gold-border)' : '1px solid var(--border-color)',
+                            background:
+                              !msg.text && msg.attachments && msg.attachments.length > 0
+                                ? 'transparent'
+                                : isAdmin
+                                  ? 'var(--accent-gold-light)'
+                                  : 'var(--bg-surface)',
+                            border:
+                              !msg.text && msg.attachments && msg.attachments.length > 0
+                                ? 'none'
+                                : isAdmin
+                                  ? '1px solid var(--accent-gold-border)'
+                                  : '1px solid var(--border-color)',
                             color: 'var(--text-main)'
                           }}
                         >
@@ -708,7 +718,14 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                                     controls
                                     preload="metadata"
                                     playsInline
-                                    style={{ maxWidth: '100%', maxHeight: 240, borderRadius: 8, background: '#000' }}
+                                    style={{
+                                      display: 'block',
+                                      width: '100%',
+                                      maxWidth: 300,
+                                      maxHeight: 260,
+                                      borderRadius: 10,
+                                      background: '#000'
+                                    }}
                                   />
                                 ) : (
                                   <img
@@ -717,7 +734,16 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                                     alt={att.name || 'Ảnh đính kèm'}
                                     loading="lazy"
                                     onClick={() => setPreviewImageUrl(src)}
-                                    style={{ maxWidth: '100%', maxHeight: 240, borderRadius: 8, objectFit: 'cover', cursor: 'zoom-in' }}
+                                    style={{
+                                      display: 'block',
+                                      width: 'auto',
+                                      height: 'auto',
+                                      maxWidth: '100%',
+                                      maxHeight: 260,
+                                      borderRadius: 10,
+                                      objectFit: 'contain',
+                                      cursor: 'zoom-in'
+                                    }}
                                   />
                                 );
                               })}

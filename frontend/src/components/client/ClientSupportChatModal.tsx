@@ -360,7 +360,14 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
                               <UserCheck size={11} /> {msg.senderName || 'Quản lý Bảo tàng'}
                             </span>
                           )}
-                          <div className="ai-chat-bubble">
+                          <div
+                            className="ai-chat-bubble"
+                            style={
+                              !msg.text && msg.attachments && msg.attachments.length > 0
+                                ? { padding: 0, background: 'transparent', border: 'none', boxShadow: 'none' }
+                                : undefined
+                            }
+                          >
                             {msg.attachments && msg.attachments.length > 0 && (
                               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: msg.text ? 6 : 0 }}>
                                 {msg.attachments.map((att, aIdx) => {
@@ -373,9 +380,11 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
                                       preload="metadata"
                                       playsInline
                                       style={{
-                                        maxWidth: '100%',
-                                        maxHeight: 220,
-                                        borderRadius: 8,
+                                        display: 'block',
+                                        width: '100%',
+                                        maxWidth: 260,
+                                        maxHeight: 260,
+                                        borderRadius: 12,
                                         background: '#000'
                                       }}
                                     />
@@ -387,10 +396,13 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
                                       loading="lazy"
                                       onClick={() => setPreviewImageUrl(src)}
                                       style={{
+                                        display: 'block',
+                                        width: 'auto',
+                                        height: 'auto',
                                         maxWidth: '100%',
-                                        maxHeight: 220,
-                                        borderRadius: 8,
-                                        objectFit: 'cover',
+                                        maxHeight: 260,
+                                        borderRadius: 12,
+                                        objectFit: 'contain',
                                         cursor: 'zoom-in'
                                       }}
                                     />
