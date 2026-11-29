@@ -911,29 +911,33 @@ const AppContent: React.FC = () => {
         )}
 
         {/* Cửa sổ Nhắn tin trực tiếp Quản lý Bảo tàng (Login-gated) */}
-        <ClientSupportChatModal
-          isOpen={isSupportChatOpen}
-          onClose={() => setIsSupportChatOpen(false)}
-          user={user}
-          onRequestLogin={() => {
-            setIsSupportChatOpen(false);
-            setIsClientLoginModalOpen(true);
-          }}
-          onUnreadChange={setClientSupportUnread}
-        />
+        <Suspense fallback={null}>
+          <ClientSupportChatModal
+            isOpen={isSupportChatOpen}
+            onClose={() => setIsSupportChatOpen(false)}
+            user={user}
+            onRequestLogin={() => {
+              setIsSupportChatOpen(false);
+              setIsClientLoginModalOpen(true);
+            }}
+            onUnreadChange={setClientSupportUnread}
+          />
+        </Suspense>
 
         {/* Cửa sổ Trợ lý Di sản Ảo AI */}
-        <ClientAIAssistantModal
-          isOpen={isAIAssistantOpen}
-          onClose={() => setIsAIAssistantOpen(false)}
-          allRooms={rooms}
-          onOpenRoomTour={(roomId) => {
-            const targetRoom = rooms.find((r) => r.id === roomId);
-            if (targetRoom) {
-              setPublicTourRoom(targetRoom);
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          <ClientAIAssistantModal
+            isOpen={isAIAssistantOpen}
+            onClose={() => setIsAIAssistantOpen(false)}
+            allRooms={rooms}
+            onOpenRoomTour={(roomId) => {
+              const targetRoom = rooms.find((r) => r.id === roomId);
+              if (targetRoom) {
+                setPublicTourRoom(targetRoom);
+              }
+            }}
+          />
+        </Suspense>
       </>
     );
   }
@@ -1215,7 +1219,27 @@ const AppContent: React.FC = () => {
               </button>
             </div>
           </div>
-        ) : currentTab === 'studio' && activeRoom ? (
+        ) : (
+          <Suspense
+            fallback={
+              <div
+                style={{
+                  flex: 1,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 12,
+                  padding: 32,
+                  color: 'var(--text-muted)'
+                }}
+              >
+                <Loader2 size={28} className="spin" style={{ color: 'var(--accent-gold, var(--primary))' }} />
+                <span style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>Đang tải giao diện...</span>
+              </div>
+            }
+          >
+            {currentTab === 'studio' && activeRoom ? (
           <AdminPanoramaStudio
             currentRoom={activeRoom}
             allRooms={rooms}
@@ -1279,10 +1303,32 @@ const AppContent: React.FC = () => {
             </div>
           </div>
         )}
+          </Suspense>
+        )}
       </div>
     </div>
   );
 };
+
+const GlobalLoadingFallback: React.FC = () => (
+  <div
+    style={{
+      minHeight: '100vh',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 14,
+      background: '#12100E',
+      color: '#E5DFD5'
+    }}
+  >
+    <Loader2 size={34} className="spin" style={{ color: '#D4A86A' }} />
+    <span style={{ fontSize: 13.5, color: '#B8AFA4', letterSpacing: '0.02em' }}>
+      Đang tải không gian Bảo tàng...
+    </span>
+  </div>
+);
 
 export const App: React.FC = () => {
   return (
@@ -1292,7 +1338,7 @@ export const App: React.FC = () => {
           <SystemBrandingProvider>
             <MaintenanceProvider>
               <AuthProvider>
-                <Suspense fallback={<div style={{ minHeight: '100vh', background: '#0A0D14' }} />}>
+                <Suspense fallback={<GlobalLoadingFallback />}>
                   <AppContent />
                 </Suspense>
               </AuthProvider>

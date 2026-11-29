@@ -26,8 +26,14 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'" />
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" /></noscript>
   </head>
-  <body class="notranslate" translate="no">
-    <div id="root"></div>
+  <body class="notranslate" translate="no" style="background:#12100E;margin:0;">
+    <div id="root">
+      <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#12100E;color:#E5DFD5;font-family:'Be Vietnam Pro',system-ui,sans-serif;">
+        <div style="width:38px;height:38px;border-radius:50%;border:2.5px solid rgba(212,168,106,0.2);border-top-color:#D4A86A;animation:btBootSpin 0.8s linear infinite;"></div>
+        <div style="font-size:13px;letter-spacing:0.03em;color:#B8AFA4;">Đang tải không gian Bảo tàng...</div>
+      </div>
+      <style>@keyframes btBootSpin{to{transform:rotate(360deg)}}</style>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
