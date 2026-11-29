@@ -32,7 +32,7 @@ const TRELLIS_SCRIPT = (() => {
 })();
 
 /** Timeout tối đa chờ TRELLIS (ms) - 5 phút vì HF Spaces có thể warm-up lâu */
-const TRELLIS_TIMEOUT_MS = parseInt(process.env.TRELLIS_TIMEOUT_MS || '300000', 10);
+const TRELLIS_TIMEOUT_MS = parseInt(process.env.TRELLIS_TIMEOUT_MS || '480000', 10);
 
 /**
  * Lấy HuggingFace Access Token từ biến môi trường ACCCESS_TOKEN_HUGE_SPACE.

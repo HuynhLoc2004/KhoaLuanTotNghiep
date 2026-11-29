@@ -170,10 +170,19 @@ def connect_to_trellis():
         else:
             token_kwargs_list = [{}]
 
+        try:
+            import httpx
+            httpx._config.DEFAULT_TIMEOUT_CONFIG = httpx.Timeout(300.0, connect=30.0)
+        except Exception:
+            pass
+
         for token_kwargs in token_kwargs_list:
             try:
                 log(f"Dang ket noi toi Space: {space_id} (kwargs: {list(token_kwargs.keys())})...")
-                client = Client(space_id, **token_kwargs)
+                try:
+                    client = Client(space_id, httpx_kwargs={"timeout": 300.0}, **token_kwargs)
+                except TypeError:
+                    client = Client(space_id, **token_kwargs)
                 log(f"[OK] Ket noi thanh cong toi {space_id}")
                 return client, handle_file
             except TypeError as te:
