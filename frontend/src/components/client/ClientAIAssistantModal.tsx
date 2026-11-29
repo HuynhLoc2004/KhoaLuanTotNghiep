@@ -367,7 +367,7 @@ export const ClientAIAssistantModal: React.FC<ClientAIAssistantModalProps> = ({
                         <span />
                         <span />
                       </div>
-                      <span className="ai-thinking-text">Đang truy vấn CSDL Bảo tàng...</span>
+                      <span className="ai-thinking-text">Đang suy nghĩ...</span>
                     </div>
                   </div>
                 </div>
