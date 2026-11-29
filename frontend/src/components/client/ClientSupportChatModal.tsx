@@ -20,13 +20,15 @@ interface ClientSupportChatModalProps {
   onClose: () => void;
   user: AuthUser | null;
   onRequestLogin: () => void;
+  onUnreadChange?: (count: number) => void;
 }
 
 export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
   isOpen,
   onClose,
   user,
-  onRequestLogin
+  onRequestLogin,
+  onUnreadChange
 }) => {
   const { branding } = useSystemBranding();
   const [conversation, setConversation] = useState<SupportConversation | null>(null);
@@ -41,8 +43,9 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const convo = await api.getMySupportChat();
+      const convo = await api.getMySupportChat(false);
       setConversation(convo);
+      onUnreadChange?.(0);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Không thể tải lịch sử trò chuyện.');
     } finally {
@@ -58,12 +61,18 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
 
   useEffect(() => {
     if (!isOpen || !user) return;
-    const es = new EventSource(`${API_BASE}/system/events`);
+    const es = new EventSource(`${API_BASE}/system/realtime-stream`);
     const onSupportUpdate = (ev: MessageEvent) => {
       try {
         const data = JSON.parse(ev.data || '{}');
         if (!data?.userId || String(data.userId) === String(user.id)) {
-          void api.getMySupportChat().then(setConversation).catch(() => {});
+          void api
+            .getMySupportChat(false)
+            .then((convo) => {
+              setConversation(convo);
+              onUnreadChange?.(0);
+            })
+            .catch(() => {});
         }
       } catch {}
     };

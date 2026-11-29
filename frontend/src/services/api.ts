@@ -1739,8 +1739,9 @@ export const api = {
   // =========================================================================
   // SUPPORT LIVE CHAT (KHÁCH ĐĂNG NHẬP <-> QUẢN LÝ BẢO TÀNG)
   // =========================================================================
-  async getMySupportChat(): Promise<SupportConversation> {
-    const res = await fetch(`${API_BASE}/support-chat/my?_t=${Date.now()}`, {
+  async getMySupportChat(peek = false): Promise<SupportConversation> {
+    const query = peek ? `peek=1&_t=${Date.now()}` : `_t=${Date.now()}`;
+    const res = await fetch(`${API_BASE}/support-chat/my?${query}`, {
       headers: getAuthHeaders()
     });
     const json = await safeJson(res, 'Không thể tải hội thoại hỗ trợ');

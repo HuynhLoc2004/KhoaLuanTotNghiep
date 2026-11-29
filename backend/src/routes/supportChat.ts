@@ -21,11 +21,14 @@ supportChatRouter.get('/my', authenticate, async (req: AuthRequest, res: Respons
       return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để sử dụng hỗ trợ trực tuyến.' });
     }
 
-    const convo = await SupportConversationModel.findOneAndUpdate(
-      { userId },
-      { $set: { unreadByUser: 0 } },
-      { returnDocument: 'after' }
-    ).lean();
+    const isPeek = req.query.peek === '1' || req.query.peek === 'true';
+    const convo = isPeek
+      ? await SupportConversationModel.findOne({ userId }).lean()
+      : await SupportConversationModel.findOneAndUpdate(
+          { userId },
+          { $set: { unreadByUser: 0 } },
+          { returnDocument: 'after' }
+        ).lean();
 
     return res.json({
       success: true,

@@ -9026,7 +9026,7 @@ html {
   gap: 4px;
   font-size: 0.72rem;
   font-weight: 600;
-  color: #D4AF37;
+  color: #C4B59B;
   margin-bottom: 3px;
 }
 
@@ -9035,12 +9035,12 @@ html {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
+  padding: 6px 12px;
   border-radius: 9999px;
   font-size: 0.74rem;
-  color: #34D399;
-  background: rgba(16, 185, 129, 0.12);
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: #9CA3AF;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .support-chat-error-bar {
@@ -10348,4 +10348,20 @@ html {
   gap: 12px;
   justify-content: center;
   flex-wrap: wrap;
+}
+
+.client-support-unread-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: #9E2F23;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #F9FAFB;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
 }

@@ -3,7 +3,8 @@ import './styles/theme.css';
 import './styles/admin.css';
 import './styles/artifacts.css';
 import { MuseumRoom, AdminTab, Artifact, TopicItem } from './types';
-import { api, resolveMediaUrl } from './services/api';
+import { API_BASE, api, resolveMediaUrl } from './services/api';
+import { initNotificationSoundUnlock, playMessageChime } from './utils/notificationSound';
 import { Loader2, AlertCircle, Landmark, RefreshCw, QrCode, Bot, MessageSquare } from 'lucide-react';
 import { ToastProvider, useToast } from './components/Toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -138,6 +139,12 @@ const AppContent: React.FC = () => {
   const [isQRScannerOpen, setIsQRScannerOpen] = useState(false);
   const [isAIAssistantOpen, setIsAIAssistantOpen] = useState(false);
   const [isSupportChatOpen, setIsSupportChatOpen] = useState(false);
+  const [clientSupportUnread, setClientSupportUnread] = useState(0);
+  const [adminSupportUnread, setAdminSupportUnread] = useState(0);
+
+  useEffect(() => {
+    initNotificationSoundUnlock();
+  }, []);
 
   // Client Portal luôn hoạt động ở chế độ Dark Mode di sản sang trọng (loại bỏ hoàn toàn Light Mode)
   const clientTheme = 'dark';
@@ -224,6 +231,92 @@ const AppContent: React.FC = () => {
 
   // Chế độ xem Tour 360 trực tiếp cho khách tham quan
   const [publicTourRoom, setPublicTourRoom] = useState<MuseumRoom | null>(null);
+
+  // Client: theo dõi tin nhắn phản hồi từ Quản lý realtime (kể cả khi đang đóng khung chat) + phát âm thanh
+  useEffect(() => {
+    if (isAdminRoute || !user?.id) {
+      setClientSupportUnread(0);
+      return;
+    }
+
+    let cancelled = false;
+    void api
+      .getMySupportChat(true)
+      .then((convo) => {
+        if (!cancelled) {
+          setClientSupportUnread(convo?.unreadByUser || 0);
+        }
+      })
+      .catch(() => {});
+
+    const es = new EventSource(`${API_BASE}/system/realtime-stream`);
+    const onSupportUpdate = (ev: MessageEvent) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        if (data?.userId && String(data.userId) === String(user.id)) {
+          if (data.senderRole === 'admin') {
+            playMessageChime();
+          }
+          if (!isSupportChatOpen) {
+            void api
+              .getMySupportChat(true)
+              .then((convo) => {
+                if (!cancelled) {
+                  setClientSupportUnread(convo?.unreadByUser || 0);
+                }
+              })
+              .catch(() => {});
+          }
+        }
+      } catch { }
+    };
+
+    es.addEventListener('support_chat_updated', onSupportUpdate as EventListener);
+    return () => {
+      cancelled = true;
+      es.removeEventListener('support_chat_updated', onSupportUpdate as EventListener);
+      es.close();
+    };
+  }, [isAdminRoute, user?.id, isSupportChatOpen]);
+
+  // Admin: theo dõi tổng số tin nhắn khách hàng chưa đọc realtime (mọi trang admin) + phát âm thanh
+  useEffect(() => {
+    if (!isAdminRoute || user?.role !== 'admin') {
+      setAdminSupportUnread(0);
+      return;
+    }
+
+    let cancelled = false;
+    const refreshAdminUnread = () => {
+      void api
+        .getAdminSupportConversations()
+        .then((res) => {
+          if (!cancelled) {
+            setAdminSupportUnread(res.totalUnread || 0);
+          }
+        })
+        .catch(() => {});
+    };
+
+    refreshAdminUnread();
+    const es = new EventSource(`${API_BASE}/system/realtime-stream`);
+    const onSupportUpdate = (ev: MessageEvent) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        if (data?.senderRole === 'visitor') {
+          playMessageChime();
+        }
+      } catch { }
+      refreshAdminUnread();
+    };
+
+    es.addEventListener('support_chat_updated', onSupportUpdate as EventListener);
+    return () => {
+      cancelled = true;
+      es.removeEventListener('support_chat_updated', onSupportUpdate as EventListener);
+      es.close();
+    };
+  }, [isAdminRoute, user?.role]);
 
   // Kiểm tra nếu khách truy cập trực tiếp trang Hiện vật 3D (Quét mã QR hoặc URL /artifact/ID hoặc ?artifact=ID)
   const [publicArtifactId, setPublicArtifactId] = useState<string | null>(() => {
@@ -807,6 +900,11 @@ const AppContent: React.FC = () => {
                 <MessageSquare size={19} />
               </div>
               <span className="client-floating-ai-label">Hỗ trợ quản lý</span>
+              {clientSupportUnread > 0 && (
+                <span className="client-support-unread-badge" aria-label={`${clientSupportUnread} tin nhắn chưa đọc`}>
+                  {clientSupportUnread > 9 ? '9+' : clientSupportUnread}
+                </span>
+              )}
             </button>
             <DraggableFloatingAIButton onClick={() => setIsAIAssistantOpen(true)} />
           </>
@@ -821,6 +919,7 @@ const AppContent: React.FC = () => {
             setIsSupportChatOpen(false);
             setIsClientLoginModalOpen(true);
           }}
+          onUnreadChange={setClientSupportUnread}
         />
 
         {/* Cửa sổ Trợ lý Di sản Ảo AI */}
@@ -932,6 +1031,7 @@ const AppContent: React.FC = () => {
         isOpen={isMobileSidebarOpen}
         onClose={() => setIsMobileSidebarOpen(false)}
         onToggle={handleToggleSidebar}
+        supportUnreadCount={adminSupportUnread}
         homepageSection={homepageSection}
         onHomepageSectionChange={setHomepageSection}
         onTabChange={(tab, sectionId) => {
@@ -1153,7 +1253,7 @@ const AppContent: React.FC = () => {
         ) : currentTab === 'tickets' ? (
           <AdminTicketsPage />
         ) : currentTab === 'support_chat' ? (
-          <AdminSupportChatPage />
+          <AdminSupportChatPage onUnreadTotalChange={setAdminSupportUnread} />
         ) : currentTab === 'analytics' ? (
           <AdminAnalyticsPage />
         ) : currentTab === 'settings' ? (

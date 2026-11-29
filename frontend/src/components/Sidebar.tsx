@@ -13,6 +13,7 @@ interface SidebarProps {
   onToggle: () => void;
   onTabChange: (tab: AdminTab, sectionId?: string) => void;
   roomCount: number;
+  supportUnreadCount?: number;
   homepageSection?: string;
   onHomepageSectionChange?: (sectionId: string) => void;
 }
@@ -24,6 +25,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggle,
   onTabChange,
   roomCount,
+  supportUnreadCount = 0,
   homepageSection,
   onHomepageSectionChange
 }) => {
@@ -278,6 +280,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <MessageSquare size={16} />
           <span className="nav-item-text">{t('nav.supportChat', 'Tin nhắn Khách hàng')}</span>
+          {supportUnreadCount > 0 && (
+            <span className="nav-item-badge nav-item-badge-alert">
+              {supportUnreadCount > 9 ? '9+' : supportUnreadCount}
+            </span>
+          )}
         </button>
 
         <button
