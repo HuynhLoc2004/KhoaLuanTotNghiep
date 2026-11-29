@@ -4356,8 +4356,8 @@ html {
 
 @media (max-width: 768px) {
   .client-floating-scroll-top {
-    bottom: 74px;
-    right: 18px;
+    bottom: max(78px, calc(env(safe-area-inset-bottom, 12px) + 68px));
+    right: 19px;
     width: 38px;
     height: 38px;
   }
@@ -8925,8 +8925,8 @@ html {
 
 @media (max-width: 768px) {
   .client-floating-ai-btn {
-    bottom: max(90px, calc(env(safe-area-inset-bottom, 16px) + 75px));
-    right: 14px;
+    bottom: max(22px, calc(env(safe-area-inset-bottom, 12px) + 12px));
+    right: 16px;
     width: 44px;
     height: 44px;
     min-width: 44px;
