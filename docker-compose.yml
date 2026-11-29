@@ -45,6 +45,11 @@ services:
     command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
     logging:
       driver: "json-file"
       options:
@@ -76,10 +81,14 @@ services:
     container_name: museum_backend
     restart: always
     depends_on:
-      - mongodb
-      - postgres
-      - redis
-      - rabbitmq
+      mongodb:
+        condition: service_started
+      postgres:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
     expose:
       - "3000"
     env_file:

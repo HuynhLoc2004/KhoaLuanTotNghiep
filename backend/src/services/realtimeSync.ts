@@ -40,33 +40,29 @@ export const initRealtimeRedisSubscriber = () => {
         console.warn('[RealtimeSync Error]:', err.message);
       }
     });
-    subscriber
-      .connect()
-      .then(() => {
-        subscriber.subscribe(REDIS_REALTIME_CHANNEL, (err) => {
-          if (err) {
-            console.warn('[RealtimeSync] Không thể subscribe kênh Redis:', err.message);
-          } else {
-            console.log('[RealtimeSync] Đã kết nối kênh Redis Pub/Sub đồng bộ thời gian thực cho mọi client!');
-            isSubscriberInitialized = true;
-          }
-        });
-
-        subscriber.on('message', (channel, message) => {
-          if (channel === REDIS_REALTIME_CHANNEL) {
-            try {
-              const payload: RealtimeEventPayload = JSON.parse(message);
-              // Phát sóng sự kiện tới toàn bộ client SSE đang kết nối vào node này
-              dispatchToLocalClients(payload);
-            } catch {
-              // Bỏ qua lỗi parse
-            }
-          }
-        });
-      })
-      .catch((subErr) => {
-        console.warn('[RealtimeSync] Không thể kết nối Redis subscriber:', subErr.message);
+    subscriber.on('ready', () => {
+      if (isSubscriberInitialized) return;
+      subscriber.subscribe(REDIS_REALTIME_CHANNEL, (err) => {
+        if (err) {
+          console.warn('[RealtimeSync] Không thể subscribe kênh Redis:', err.message);
+        } else {
+          console.log('[RealtimeSync] Đã kết nối kênh Redis Pub/Sub đồng bộ thời gian thực cho mọi client!');
+          isSubscriberInitialized = true;
+        }
       });
+
+      subscriber.on('message', (channel, message) => {
+        if (channel === REDIS_REALTIME_CHANNEL) {
+          try {
+            const payload: RealtimeEventPayload = JSON.parse(message);
+            // Phát sóng sự kiện tới toàn bộ client SSE đang kết nối vào node này
+            dispatchToLocalClients(payload);
+          } catch {
+            // Bỏ qua lỗi parse
+          }
+        }
+      });
+    });
   } catch (err: any) {
     console.warn('[RealtimeSync] Lỗi khởi tạo Redis subscriber:', err.message);
   }

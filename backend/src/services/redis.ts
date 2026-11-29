@@ -15,19 +15,16 @@ let isRedisConnected = false;
 try {
   redisClient = new Redis(REDIS_URI, {
     maxRetriesPerRequest: 2,
+    connectTimeout: 5000,
     retryStrategy: (times) => {
-      if (times > 5) return null; // ngừng retry nếu không có Redis để không spam log
-      return Math.min(times * 1000, 3000);
-    },
-    lazyConnect: true
+      if (times > 15) return null; // ngừng retry nếu không có Redis để không spam log
+      return Math.min(times * 500, 3000);
+    }
   });
 
-  redisClient.connect().then(() => {
+  redisClient.on('ready', () => {
     isRedisConnected = true;
     console.log('[Redis] Đã kết nối thành công tới Redis Caching & Queue Service!');
-  }).catch((err) => {
-    console.warn('[Redis Warning] Không thể kết nối tới Redis:', err.message);
-    isRedisConnected = false;
   });
 
   redisClient.on('error', (err) => {
@@ -37,8 +34,8 @@ try {
     isRedisConnected = false;
   });
 
-  redisClient.on('connect', () => {
-    isRedisConnected = true;
+  redisClient.on('close', () => {
+    isRedisConnected = false;
   });
 } catch (initErr: any) {
   console.warn('[Redis Init Warning]:', initErr.message);
