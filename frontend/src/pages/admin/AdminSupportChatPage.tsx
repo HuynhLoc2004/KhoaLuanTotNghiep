@@ -43,7 +43,7 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
   const [activeConvo, setActiveConvo] = useState<SupportConversation | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'resolved'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'resolved' | 'hidden'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [replyText, setReplyText] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState<SupportChatAttachment[]>([]);
@@ -171,9 +171,20 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
     });
   }, [activeConvo?.messages?.length, activeConvo?.userId, isMobileThreadOpen]);
 
+  const hiddenConversationsCount = useMemo(
+    () => conversations.filter((c) => Boolean(c.hiddenByAdmin)).length,
+    [conversations]
+  );
+
   const filteredConversations = useMemo(() => {
     return conversations.filter((c) => {
-      if (statusFilter !== 'all' && c.status !== statusFilter) return false;
+      const isHidden = Boolean(c.hiddenByAdmin);
+      if (statusFilter === 'hidden') {
+        if (!isHidden) return false;
+      } else {
+        if (isHidden) return false;
+        if (statusFilter !== 'all' && c.status !== statusFilter) return false;
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
@@ -187,7 +198,7 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
   }, [conversations, statusFilter, searchQuery]);
 
   const totalUnread = useMemo(
-    () => conversations.reduce((sum, c) => sum + (c.unreadByAdmin || 0), 0),
+    () => conversations.filter((c) => !c.hiddenByAdmin).reduce((sum, c) => sum + (c.unreadByAdmin || 0), 0),
     [conversations]
   );
 
@@ -280,16 +291,28 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
     }
   };
 
-  const handleToggleHideMessage = async (messageId: string, hidden: boolean) => {
-    if (!selectedUserId || busyMsgId) return;
-    setBusyMsgId(messageId);
+  const handleToggleHideConversation = async () => {
+    if (!activeConvo) return;
+    const nextHidden = !activeConvo.hiddenByAdmin;
     try {
-      const updated = await api.toggleHideAdminSupportMessage(selectedUserId, messageId, hidden);
-      setActiveConvo(updated);
+      const updated = await api.toggleHideAdminConversation(activeConvo.userId, nextHidden);
+      setConversations((prev) =>
+        prev.map((c) => (c.userId === updated.userId ? { ...c, hiddenByAdmin: updated.hiddenByAdmin } : c))
+      );
+      if (nextHidden && statusFilter !== 'hidden') {
+        setActiveConvo(null);
+        setSelectedUserId(null);
+        setIsMobileThreadOpen(false);
+      } else if (!nextHidden && statusFilter === 'hidden') {
+        setActiveConvo(null);
+        setSelectedUserId(null);
+        setIsMobileThreadOpen(false);
+      } else {
+        setActiveConvo(updated);
+      }
+      showToast(nextHidden ? 'Đã chuyển hội thoại vào mục Đã ẩn' : 'Đã bỏ ẩn hội thoại', 'success');
     } catch (err: any) {
-      showToast(err?.message || 'Không thể cập nhật trạng thái ẩn tin nhắn', 'error');
-    } finally {
-      setBusyMsgId(null);
+      showToast(err?.message || 'Không thể ẩn/bỏ ẩn hội thoại', 'error');
     }
   };
 
@@ -351,11 +374,12 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                 }}
               />
             </div>
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
               {([
                 ['all', 'Tất cả'],
                 ['open', 'Đang mở'],
-                ['resolved', 'Đã xử lý']
+                ['resolved', 'Đã xử lý'],
+                ['hidden', hiddenConversationsCount > 0 ? `Đã ẩn (${hiddenConversationsCount})` : 'Đã ẩn']
               ] as const).map(([val, label]) => {
                 const isActive = statusFilter === val;
                 return (
@@ -364,12 +388,13 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                     type="button"
                     onClick={() => setStatusFilter(val)}
                     style={{
-                      flex: 1,
+                      flex: '1 1 auto',
                       padding: '5px 8px',
                       borderRadius: 6,
-                      fontSize: '0.78rem',
+                      fontSize: '0.76rem',
                       fontWeight: 600,
                       cursor: 'pointer',
+                      whiteSpace: 'nowrap',
                       border: isActive ? '1px solid var(--accent-gold-border)' : '1px solid var(--border-color)',
                       background: isActive ? 'var(--accent-gold-light)' : 'var(--bg-subtle)',
                       color: isActive ? 'var(--accent-gold)' : 'var(--text-muted)'
@@ -551,6 +576,15 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                         <span>{showHiddenMessages ? `Thu gọn (${hiddenCount})` : `Tin đã ẩn (${hiddenCount})`}</span>
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleHideConversation()}
+                      className="admin-support-status-btn"
+                      title={activeConvo.hiddenByAdmin ? 'Bỏ ẩn cuộc trò chuyện này' : 'Ẩn người dùng này vào mục Đã ẩn'}
+                    >
+                      {activeConvo.hiddenByAdmin ? <Eye size={14} /> : <EyeOff size={14} />}
+                      <span>{activeConvo.hiddenByAdmin ? 'Bỏ ẩn' : 'Ẩn'}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={handleToggleStatus}
@@ -793,32 +827,6 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                               {msg.isRead ? 'Đã xem' : 'Đã gửi'}
                             </span>
                           )}
-                          {msg.hiddenByAdmin && (
-                            <span style={{ fontSize: '0.66rem', padding: '0 5px', borderRadius: 4, border: '1px solid var(--border-color)' }}>
-                              Đã ẩn
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleHideMessage(msg.id, !msg.hiddenByAdmin)}
-                            disabled={busyMsgId === msg.id}
-                            title={msg.hiddenByAdmin ? 'Hiện lại tin nhắn này' : 'Ẩn tin nhắn này'}
-                            style={{
-                              border: 'none',
-                              background: 'transparent',
-                              color: 'var(--text-muted)',
-                              padding: 2,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 3,
-                              cursor: 'pointer',
-                              fontSize: '0.68rem',
-                              opacity: 0.78
-                            }}
-                          >
-                            {msg.hiddenByAdmin ? <Eye size={11} /> : <EyeOff size={11} />}
-                            <span>{msg.hiddenByAdmin ? 'Hiện' : 'Ẩn'}</span>
-                          </button>
                           {confirmDeleteId === msg.id ? (
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                               <button

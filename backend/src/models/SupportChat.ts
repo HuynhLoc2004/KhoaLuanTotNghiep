@@ -25,6 +25,7 @@ export interface ISupportConversation extends Document {
   userName: string;
   userEmail: string;
   status: 'open' | 'resolved';
+  hiddenByAdmin?: boolean;
   unreadByAdmin: number;
   unreadByUser: number;
   lastMessageText: string;
@@ -67,6 +68,7 @@ const SupportConversationSchema = new Schema<ISupportConversation>(
     userName: { type: String, default: 'Khách tham quan' },
     userEmail: { type: String, default: '' },
     status: { type: String, enum: ['open', 'resolved'], default: 'open', index: true },
+    hiddenByAdmin: { type: Boolean, default: false, index: true },
     unreadByAdmin: { type: Number, default: 0 },
     unreadByUser: { type: Number, default: 0 },
     lastMessageText: { type: String, default: '' },

@@ -278,7 +278,9 @@ supportChatRouter.get('/admin/conversations', authenticate, requireAdmin, async 
       .select('-messages')
       .sort({ lastMessageAt: -1 })
       .lean();
-    const totalUnread = conversations.reduce((sum, c) => sum + (c.unreadByAdmin || 0), 0);
+    const totalUnread = conversations
+      .filter((c) => !c.hiddenByAdmin)
+      .reduce((sum, c) => sum + (c.unreadByAdmin || 0), 0);
     return res.json({ success: true, conversations, totalUnread });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err?.message || 'Lỗi tải danh sách tin nhắn.' });
@@ -590,5 +592,36 @@ supportChatRouter.patch('/admin/conversations/:userId/messages/:messageId/hide',
     });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err?.message || 'Không thể ẩn/hiện tin nhắn.' });
+  }
+});
+
+/**
+ * PATCH /api/support-chat/admin/conversations/:userId/hide
+ * Admin ẩn hoặc bỏ ẩn toàn bộ hội thoại của một khách vào mục "Đã ẩn"
+ */
+supportChatRouter.patch('/admin/conversations/:userId/hide', authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = String(req.params.userId || '');
+    const hidden = Boolean(req.body?.hidden);
+
+    const convo = await SupportConversationModel.findOneAndUpdate(
+      { userId },
+      { $set: { hiddenByAdmin: hidden } },
+      { returnDocument: 'after' }
+    ).lean();
+
+    if (!convo) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy cuộc trò chuyện.' });
+    }
+
+    const paged = paginateMessages(convo.messages || [], req.query.limit || 30, undefined);
+    return res.json({
+      success: true,
+      conversation: { ...convo, messages: paged.messages },
+      hasMore: paged.hasMore,
+      totalMessages: paged.totalMessages,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err?.message || 'Không thể ẩn/bỏ ẩn hội thoại.' });
   }
 });

@@ -1895,6 +1895,20 @@ export const api = {
     const json = await safeJson(res, 'Không thể ẩn/hiện tin nhắn');
     if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi cập nhật hiển thị tin nhắn');
     return json.conversation;
+  },
+
+  async toggleHideAdminConversation(userId: string, hidden: boolean): Promise<SupportConversation> {
+    const res = await fetch(
+      `${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}/hide`,
+      {
+        method: 'PATCH',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({ hidden })
+      }
+    );
+    const json = await safeJson(res, 'Không thể ẩn/bỏ ẩn hội thoại');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi ẩn/bỏ ẩn hội thoại');
+    return json.conversation;
   }
 };
 

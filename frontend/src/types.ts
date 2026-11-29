@@ -106,6 +106,7 @@ export interface SupportConversation {
   userName: string;
   userEmail: string;
   status: 'open' | 'resolved';
+  hiddenByAdmin?: boolean;
   unreadByAdmin: number;
   unreadByUser: number;
   lastMessageText: string;
