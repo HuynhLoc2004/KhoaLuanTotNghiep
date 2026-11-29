@@ -375,6 +375,19 @@ supportChatRouter.post('/admin/conversations/:userId/reply', authenticate, requi
       isRead: false,
     };
 
+    await SupportConversationModel.updateOne(
+      { userId },
+      {
+        $set: {
+          'messages.$[m].isRead': true,
+          'messages.$[m].readAt': now,
+        },
+      },
+      {
+        arrayFilters: [{ 'm.senderRole': 'visitor', 'm.isRead': { $ne: true } }],
+      }
+    );
+
     const convo = await SupportConversationModel.findOneAndUpdate(
       { userId },
       {
@@ -384,14 +397,11 @@ supportChatRouter.post('/admin/conversations/:userId/reply', authenticate, requi
           lastMessageSender: 'admin',
           lastMessageAt: now,
           unreadByAdmin: 0,
-          'messages.$[m].isRead': true,
-          'messages.$[m].readAt': now,
         },
         $inc: { unreadByUser: 1 },
         $push: { messages: msgItem },
       },
       {
-        arrayFilters: [{ 'm.senderRole': 'visitor', 'm.isRead': { $ne: true } }],
         returnDocument: 'after',
       }
     ).lean();
