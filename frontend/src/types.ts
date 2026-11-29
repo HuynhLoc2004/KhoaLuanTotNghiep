@@ -79,7 +79,29 @@ export interface TopicItem {
   updatedAt?: string;
 }
 
-export type AdminTab = 'rooms' | 'studio' | 'poc_stitching' | 'artifacts' | 'showcase' | 'homepage_cms' | 'guide' | 'languages' | 'users' | 'tickets' | 'analytics' | 'settings' | 'logs';
+export type AdminTab = 'rooms' | 'studio' | 'poc_stitching' | 'artifacts' | 'showcase' | 'homepage_cms' | 'guide' | 'languages' | 'users' | 'tickets' | 'support_chat' | 'analytics' | 'settings' | 'logs';
+
+export interface SupportChatMessage {
+  id: string;
+  senderRole: 'visitor' | 'admin';
+  senderId: string;
+  senderName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface SupportConversation {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  status: 'open' | 'resolved';
+  unreadByAdmin: number;
+  unreadByUser: number;
+  lastMessageText: string;
+  lastMessageSender: 'visitor' | 'admin';
+  lastMessageAt: string;
+  messages: SupportChatMessage[];
+}
 
 export type LogLevel = 'INFO' | 'WARN' | 'ERROR' | 'SUCCESS';
 export type LogModule =

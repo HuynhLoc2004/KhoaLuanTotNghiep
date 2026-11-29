@@ -25,6 +25,7 @@ import { splatRouter } from './routes/splat.js';
 import { aiRouter } from './routes/ai.js';
 import { logsRouter } from './routes/logs.js';
 import { analyticsRouter } from './routes/analytics.js';
+import { supportChatRouter } from './routes/supportChat.js';
 import { systemLogger } from './services/systemLogger.js';
 import { seedDefaultLanguages } from './models/Language.js';
 import { seedDefaultRoles } from './models/Role.js';
@@ -227,6 +228,7 @@ app.get(/^\/uploads\/(.+)$/, async (req, res, next) => {
 
 // API routes
 app.use('/api/auth', authRouter);
+app.use('/api/support-chat', supportChatRouter);
 app.use('/api/rooms', roomsRouter);
 app.use('/api/topics', topicsRouter);
 app.use('/api/upload', uploadRouter);

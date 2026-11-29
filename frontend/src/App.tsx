@@ -4,7 +4,7 @@ import './styles/admin.css';
 import './styles/artifacts.css';
 import { MuseumRoom, AdminTab, Artifact, TopicItem } from './types';
 import { api, resolveMediaUrl } from './services/api';
-import { Loader2, AlertCircle, Landmark, RefreshCw, QrCode, Bot } from 'lucide-react';
+import { Loader2, AlertCircle, Landmark, RefreshCw, QrCode, Bot, MessageSquare } from 'lucide-react';
 import { ToastProvider, useToast } from './components/Toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -40,6 +40,8 @@ const ClientLoginOtpModal = lazy(() => import('./components/client/ClientLoginOt
 const QRScannerModal = lazy(() => import('./components/client/QRScannerModal').then((m) => ({ default: m.QRScannerModal })));
 const GaussianSplatRoomViewer = lazy(() => import('./components/GaussianSplatRoomViewer').then((m) => ({ default: m.GaussianSplatRoomViewer })));
 const ClientAIAssistantModal = lazy(() => import('./components/client/ClientAIAssistantModal').then((m) => ({ default: m.ClientAIAssistantModal })));
+const ClientSupportChatModal = lazy(() => import('./components/client/ClientSupportChatModal').then((m) => ({ default: m.ClientSupportChatModal })));
+const AdminSupportChatPage = lazy(() => import('./pages/admin/AdminSupportChatPage').then((m) => ({ default: m.AdminSupportChatPage })));
 const UserProfilePage = lazy(() => import('./pages/client/UserProfilePage').then((m) => ({ default: m.UserProfilePage })));
 const ClientTicketBookingPage = lazy(() => import('./pages/client/ClientTicketBookingPage').then((m) => ({ default: m.ClientTicketBookingPage })));
 
@@ -135,6 +137,7 @@ const AppContent: React.FC = () => {
   const [isClientLoginModalOpen, setIsClientLoginModalOpen] = useState(false);
   const [isQRScannerOpen, setIsQRScannerOpen] = useState(false);
   const [isAIAssistantOpen, setIsAIAssistantOpen] = useState(false);
+  const [isSupportChatOpen, setIsSupportChatOpen] = useState(false);
 
   // Client Portal luôn hoạt động ở chế độ Dark Mode di sản sang trọng (loại bỏ hoàn toàn Light Mode)
   const clientTheme = 'dark';
@@ -790,10 +793,35 @@ const AppContent: React.FC = () => {
           }}
         />
 
-        {/* Nút nổi Trợ lý Di sản Ảo AI ở góc dưới màn hình - ẩn khi modal trợ lý đang mở hoặc đang xem Tour 360 để tránh che khuất bản đồ và thanh điều khiển */}
-        {!isAIAssistantOpen && !publicTourRoom && (
-          <DraggableFloatingAIButton onClick={() => setIsAIAssistantOpen(true)} />
+        {/* Nút nổi Trợ lý Di sản Ảo AI & Hỗ trợ Quản lý ở góc dưới màn hình */}
+        {!isAIAssistantOpen && !isSupportChatOpen && !publicTourRoom && (
+          <>
+            <button
+              type="button"
+              className="client-floating-ai-btn client-floating-support-btn"
+              onClick={() => setIsSupportChatOpen(true)}
+              title="Nhắn tin trực tiếp với Quản lý Bảo tàng (Yêu cầu đăng nhập)"
+              aria-label="Hỗ trợ quản lý"
+            >
+              <div className="client-floating-ai-icon-wrap">
+                <MessageSquare size={19} />
+              </div>
+              <span className="client-floating-ai-label">Hỗ trợ quản lý</span>
+            </button>
+            <DraggableFloatingAIButton onClick={() => setIsAIAssistantOpen(true)} />
+          </>
         )}
+
+        {/* Cửa sổ Nhắn tin trực tiếp Quản lý Bảo tàng (Login-gated) */}
+        <ClientSupportChatModal
+          isOpen={isSupportChatOpen}
+          onClose={() => setIsSupportChatOpen(false)}
+          user={user}
+          onRequestLogin={() => {
+            setIsSupportChatOpen(false);
+            setIsClientLoginModalOpen(true);
+          }}
+        />
 
         {/* Cửa sổ Trợ lý Di sản Ảo AI */}
         <ClientAIAssistantModal
@@ -1124,6 +1152,8 @@ const AppContent: React.FC = () => {
           <AdminUsersPage />
         ) : currentTab === 'tickets' ? (
           <AdminTicketsPage />
+        ) : currentTab === 'support_chat' ? (
+          <AdminSupportChatPage />
         ) : currentTab === 'analytics' ? (
           <AdminAnalyticsPage />
         ) : currentTab === 'settings' ? (

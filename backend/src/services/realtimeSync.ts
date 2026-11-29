@@ -10,6 +10,7 @@ export type RealtimeEventType =
   | 'tickets_updated'
   | 'order_paid'
   | 'system_log_created'
+  | 'support_chat_updated'
   | 'ping';
 
 export interface RealtimeEventPayload {

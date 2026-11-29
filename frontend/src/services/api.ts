@@ -1,4 +1,4 @@
-import { MuseumRoom, Hotspot, TopicItem, AuthUser, RoleItem, SendOtpResponse, AuthResponse, MaintenanceStatus, SystemBranding, Artifact, FloorPlanMap, UserItem, UserListResponse, AdminTicketListResponse, AISettings, AIChatResponse, AITopicOption, UserProfile, UserTicket, BookTicketPayload, TicketTypeItem, TicketTimeSlotItem, TicketCatalogData, TicketCheckoutPayload, TicketCheckoutResponse, AdminOrderItem, AdminOrdersResponse, NavigationResult, FloorPlanNavSettings, FloorPlanNavLog, SystemLogItem, SystemLogStats, AnalyticsResponse, AnalyticsData } from '../types';
+import { MuseumRoom, Hotspot, TopicItem, AuthUser, RoleItem, SendOtpResponse, AuthResponse, MaintenanceStatus, SystemBranding, Artifact, FloorPlanMap, UserItem, UserListResponse, AdminTicketListResponse, AISettings, AIChatResponse, AITopicOption, UserProfile, UserTicket, BookTicketPayload, TicketTypeItem, TicketTimeSlotItem, TicketCatalogData, TicketCheckoutPayload, TicketCheckoutResponse, AdminOrderItem, AdminOrdersResponse, NavigationResult, FloorPlanNavSettings, FloorPlanNavLog, SystemLogItem, SystemLogStats, AnalyticsResponse, AnalyticsData, SupportConversation } from '../types';
 
 export const API_ROOT = import.meta.env.VITE_API_URL
   ? import.meta.env.VITE_API_URL.replace(/\/$/, '')
@@ -1734,6 +1734,69 @@ export const api = {
     const json = await safeJson(res, 'Không thể tải dữ liệu báo cáo thống kê');
     if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi tải dữ liệu báo cáo thống kê');
     return json;
+  },
+
+  // =========================================================================
+  // SUPPORT LIVE CHAT (KHÁCH ĐĂNG NHẬP <-> QUẢN LÝ BẢO TÀNG)
+  // =========================================================================
+  async getMySupportChat(): Promise<SupportConversation> {
+    const res = await fetch(`${API_BASE}/support-chat/my?_t=${Date.now()}`, {
+      headers: getAuthHeaders()
+    });
+    const json = await safeJson(res, 'Không thể tải hội thoại hỗ trợ');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi tải hội thoại hỗ trợ');
+    return json.conversation;
+  },
+
+  async sendMySupportMessage(text: string): Promise<SupportConversation> {
+    const res = await fetch(`${API_BASE}/support-chat/my/messages`, {
+      method: 'POST',
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ text })
+    });
+    const json = await safeJson(res, 'Không thể gửi tin nhắn');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi gửi tin nhắn');
+    return json.conversation;
+  },
+
+  async getAdminSupportConversations(): Promise<{ conversations: SupportConversation[]; totalUnread: number }> {
+    const res = await fetch(`${API_BASE}/support-chat/admin/conversations?_t=${Date.now()}`, {
+      headers: getAuthHeaders()
+    });
+    const json = await safeJson(res, 'Không thể tải danh sách tin nhắn khách hàng');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi tải danh sách tin nhắn');
+    return { conversations: json.conversations || [], totalUnread: json.totalUnread || 0 };
+  },
+
+  async getAdminSupportConversation(userId: string): Promise<SupportConversation> {
+    const res = await fetch(`${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}?_t=${Date.now()}`, {
+      headers: getAuthHeaders()
+    });
+    const json = await safeJson(res, 'Không thể tải chi tiết hội thoại');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi tải chi tiết hội thoại');
+    return json.conversation;
+  },
+
+  async replyAdminSupportConversation(userId: string, text: string): Promise<SupportConversation> {
+    const res = await fetch(`${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}/reply`, {
+      method: 'POST',
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ text })
+    });
+    const json = await safeJson(res, 'Không thể gửi phản hồi');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi gửi phản hồi');
+    return json.conversation;
+  },
+
+  async updateSupportConversationStatus(userId: string, status: 'open' | 'resolved'): Promise<SupportConversation> {
+    const res = await fetch(`${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}/status`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ status })
+    });
+    const json = await safeJson(res, 'Không thể cập nhật trạng thái hội thoại');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi cập nhật trạng thái');
+    return json.conversation;
   }
 };
 
