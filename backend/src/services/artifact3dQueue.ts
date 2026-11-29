@@ -271,7 +271,7 @@ async function runLocalVpsReconstruction(
           resolve({ success: true, glbPath: outGlbPath });
         }
       } else {
-        reject(new Error(stderrData || `Tiến trình Python thoát với mã lỗi ${code}`));
+        reject(new Error(`${stdoutData.trim() ? stdoutData.trim() + ' | ' : ''}${stderrData.trim() || `Tiến trình Python thoát với mã lỗi ${code}`}`));
       }
     });
     proc.on('error', (err) => reject(err));
