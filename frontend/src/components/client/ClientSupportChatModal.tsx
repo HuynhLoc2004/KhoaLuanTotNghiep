@@ -216,7 +216,14 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
                         <div className="ai-chat-bubble">
                           <div className="ai-bubble-content">{msg.text}</div>
                         </div>
-                        <span className="ai-time-label">{timeStr}</span>
+                        <span className="ai-time-label">
+                          {timeStr}
+                          {isVisitor && (
+                            <span style={{ marginLeft: 6, opacity: 0.85 }}>
+                              • {msg.isRead ? 'Đã xem' : 'Đã gửi'}
+                            </span>
+                          )}
+                        </span>
                       </div>
                     </div>
                   );

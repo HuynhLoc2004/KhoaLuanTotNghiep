@@ -1769,8 +1769,9 @@ export const api = {
     return { conversations: json.conversations || [], totalUnread: json.totalUnread || 0 };
   },
 
-  async getAdminSupportConversation(userId: string): Promise<SupportConversation> {
-    const res = await fetch(`${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}?_t=${Date.now()}`, {
+  async getAdminSupportConversation(userId: string, peek = false): Promise<SupportConversation> {
+    const query = peek ? `peek=1&_t=${Date.now()}` : `_t=${Date.now()}`;
+    const res = await fetch(`${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}?${query}`, {
       headers: getAuthHeaders()
     });
     const json = await safeJson(res, 'Không thể tải chi tiết hội thoại');

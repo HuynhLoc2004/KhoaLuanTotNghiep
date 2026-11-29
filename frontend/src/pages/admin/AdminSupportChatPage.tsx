@@ -12,7 +12,9 @@ import {
   ShieldCheck,
   Loader2,
   Inbox,
-  ArrowLeft
+  ArrowLeft,
+  Check,
+  CheckCheck
 } from 'lucide-react';
 import { API_BASE, api } from '../../services/api';
 import { SupportConversation } from '../../types';
@@ -37,14 +39,11 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
   const [isMobileThreadOpen, setIsMobileThreadOpen] = useState(false);
   const streamRef = useRef<HTMLDivElement>(null);
 
-  const loadList = async (keepSelection = true) => {
+  const loadList = async () => {
     try {
       const res = await api.getAdminSupportConversations();
       setConversations(res.conversations);
       onUnreadTotalChange?.(res.totalUnread || 0);
-      if (!keepSelection && res.conversations.length > 0 && !selectedUserId) {
-        setSelectedUserId(res.conversations[0].userId);
-      }
     } catch (err: any) {
       showToast(err?.message || 'Lỗi tải danh sách tin nhắn', 'error');
     } finally {
@@ -58,7 +57,7 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
       setIsMobileThreadOpen(true);
     }
     try {
-      const convo = await api.getAdminSupportConversation(userId);
+      const convo = await api.getAdminSupportConversation(userId, false);
       setActiveConvo(convo);
       setConversations((prev) => {
         const next = prev.map((c) => (c.userId === userId ? { ...c, unreadByAdmin: 0 } : c));
@@ -72,32 +71,22 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
   };
 
   useEffect(() => {
-    void loadList(false);
+    void loadList();
   }, []);
 
-  useEffect(() => {
-    if (selectedUserId) {
-      void openConversation(selectedUserId);
-    }
-  }, [selectedUserId]);
-
-  // Lắng nghe SSE realtime khi có tin nhắn mới từ khách hàng
+  // Lắng nghe SSE realtime khi có tin nhắn mới hoặc trạng thái đã xem
+  // Dùng peek=1 để KHÔNG tự đánh dấu đã xem nếu Admin chưa click vào hội thoại/khung chat
   useEffect(() => {
     const es = new EventSource(`${API_BASE}/system/realtime-stream`);
     const handleUpdate = (ev: MessageEvent) => {
-      void loadList(true);
+      void loadList();
       try {
         const payload = JSON.parse(ev.data || '{}');
         if (payload?.userId && selectedUserId && payload.userId === selectedUserId) {
           void api
-            .getAdminSupportConversation(selectedUserId)
+            .getAdminSupportConversation(selectedUserId, true)
             .then((convo) => {
               setActiveConvo(convo);
-              setConversations((prev) => {
-                const next = prev.map((c) => (c.userId === selectedUserId ? { ...c, unreadByAdmin: 0 } : c));
-                onUnreadTotalChange?.(next.reduce((sum, c) => sum + (c.unreadByAdmin || 0), 0));
-                return next;
-              });
             })
             .catch(() => {});
         }
@@ -144,7 +133,7 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
       const updated = await api.replyAdminSupportConversation(selectedUserId, replyText.trim());
       setActiveConvo(updated);
       setReplyText('');
-      void loadList(true);
+      void loadList();
     } catch (err: any) {
       showToast(err?.message || 'Lỗi gửi phản hồi', 'error');
     } finally {
@@ -212,8 +201,8 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
         <button
           type="button"
           className="btn-secondary"
-          onClick={() => void loadList(true)}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}
+          onClick={() => void loadList()}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0, padding: '6px 12px', fontSize: '0.82rem' }}
         >
           <RefreshCw size={14} /> Làm mới
         </button>
@@ -527,6 +516,11 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
 
               <div
                 ref={streamRef}
+                onClick={() => {
+                  if (selectedUserId && (activeConvo.unreadByAdmin || 0) > 0) {
+                    void openConversation(selectedUserId);
+                  }
+                }}
                 style={{
                   flex: 1,
                   overflowY: 'auto',
@@ -580,6 +574,20 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                       >
                         {msg.text}
                       </div>
+                      {isAdmin && (
+                        <span
+                          style={{
+                            fontSize: '0.69rem',
+                            color: 'var(--text-muted)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4
+                          }}
+                        >
+                          {msg.isRead ? <CheckCheck size={12} style={{ color: 'var(--accent-gold)' }} /> : <Check size={12} />}
+                          {msg.isRead ? 'Đã xem' : 'Đã gửi'}
+                        </span>
+                      )}
                     </div>
                   );
                 })}
@@ -601,6 +609,11 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                   type="text"
                   placeholder="Nhập phản hồi gửi khách tham quan..."
                   value={replyText}
+                  onFocus={() => {
+                    if (selectedUserId && (activeConvo.unreadByAdmin || 0) > 0) {
+                      void openConversation(selectedUserId);
+                    }
+                  }}
                   onChange={(e) => setReplyText(e.target.value)}
                   disabled={isSending}
                   style={{
@@ -617,17 +630,25 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                 />
                 <button
                   type="submit"
-                  className="btn-primary"
                   disabled={!replyText.trim() || isSending}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 6,
                     flexShrink: 0,
-                    opacity: !replyText.trim() || isSending ? 0.55 : 1
+                    padding: '9px 16px',
+                    borderRadius: 8,
+                    border: '1px solid var(--accent-gold-border)',
+                    background: 'var(--accent-gold-light)',
+                    color: 'var(--text-main)',
+                    fontSize: '0.84rem',
+                    fontWeight: 600,
+                    cursor: !replyText.trim() || isSending ? 'not-allowed' : 'pointer',
+                    opacity: !replyText.trim() || isSending ? 0.45 : 1,
+                    transition: 'all 0.2s ease'
                   }}
                 >
-                  {isSending ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
+                  {isSending ? <Loader2 size={15} className="spin" /> : <Send size={15} style={{ color: 'var(--accent-gold)' }} />}
                   <span>Gửi phản hồi</span>
                 </button>
               </form>

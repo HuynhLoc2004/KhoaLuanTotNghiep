@@ -254,7 +254,7 @@ const AppContent: React.FC = () => {
       try {
         const data = JSON.parse(ev.data || '{}');
         if (data?.userId && String(data.userId) === String(user.id)) {
-          if (data.senderRole === 'admin') {
+          if (!data.readReceipt && data.senderRole === 'admin') {
             playMessageChime();
           }
           if (!isSupportChatOpen) {
@@ -303,7 +303,7 @@ const AppContent: React.FC = () => {
     const onSupportUpdate = (ev: MessageEvent) => {
       try {
         const data = JSON.parse(ev.data || '{}');
-        if (data?.senderRole === 'visitor') {
+        if (!data?.readReceipt && data?.senderRole === 'visitor') {
           playMessageChime();
         }
       } catch { }

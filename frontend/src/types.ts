@@ -88,6 +88,8 @@ export interface SupportChatMessage {
   senderName: string;
   text: string;
   createdAt: string;
+  isRead?: boolean;
+  readAt?: string;
 }
 
 export interface SupportConversation {

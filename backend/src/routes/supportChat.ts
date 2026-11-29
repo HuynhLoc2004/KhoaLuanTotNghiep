@@ -22,13 +22,40 @@ supportChatRouter.get('/my', authenticate, async (req: AuthRequest, res: Respons
     }
 
     const isPeek = req.query.peek === '1' || req.query.peek === 'true';
-    const convo = isPeek
-      ? await SupportConversationModel.findOne({ userId }).lean()
-      : await SupportConversationModel.findOneAndUpdate(
-          { userId },
-          { $set: { unreadByUser: 0 } },
-          { returnDocument: 'after' }
-        ).lean();
+    let convo: any;
+    if (isPeek) {
+      convo = await SupportConversationModel.findOne({ userId }).lean();
+    } else {
+      const existing = await SupportConversationModel.findOne({ userId }).lean();
+      const hasUnreadAdminMsgs = Boolean(
+        existing &&
+        ((existing.unreadByUser || 0) > 0 ||
+          (existing.messages || []).some((m: any) => m.senderRole === 'admin' && !m.isRead))
+      );
+      const now = new Date();
+      convo = await SupportConversationModel.findOneAndUpdate(
+        { userId },
+        {
+          $set: {
+            unreadByUser: 0,
+            'messages.$[m].isRead': true,
+            'messages.$[m].readAt': now,
+          },
+        },
+        {
+          arrayFilters: [{ 'm.senderRole': 'admin', 'm.isRead': { $ne: true } }],
+          returnDocument: 'after',
+        }
+      ).lean();
+
+      if (hasUnreadAdminMsgs) {
+        broadcastRealtimeEvent('support_chat_updated', {
+          userId,
+          readReceipt: true,
+          readerRole: 'visitor',
+        });
+      }
+    }
 
     return res.json({
       success: true,
@@ -77,6 +104,7 @@ supportChatRouter.post('/my/messages', authenticate, async (req: AuthRequest, re
       senderName,
       text,
       createdAt: now,
+      isRead: false,
     };
 
     const convo = await SupportConversationModel.findOneAndUpdate(
@@ -132,15 +160,49 @@ supportChatRouter.get('/admin/conversations', authenticate, requireAdmin, async 
 supportChatRouter.get('/admin/conversations/:userId', authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const userId = String(req.params.userId || '');
-    const convo = await SupportConversationModel.findOneAndUpdate(
-      { userId },
-      { $set: { unreadByAdmin: 0 } },
-      { returnDocument: 'after' }
-    ).lean();
+    const isPeek = req.query.peek === '1' || req.query.peek === 'true';
 
-    if (!convo) {
+    if (isPeek) {
+      const convo = await SupportConversationModel.findOne({ userId }).lean();
+      if (!convo) {
+        return res.status(404).json({ success: false, message: 'Không tìm thấy cuộc trò chuyện.' });
+      }
+      return res.json({ success: true, conversation: convo });
+    }
+
+    const existing = await SupportConversationModel.findOne({ userId }).lean();
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy cuộc trò chuyện.' });
     }
+
+    const hasUnreadVisitorMsgs = Boolean(
+      (existing.unreadByAdmin || 0) > 0 ||
+        (existing.messages || []).some((m: any) => m.senderRole === 'visitor' && !m.isRead)
+    );
+    const now = new Date();
+    const convo = await SupportConversationModel.findOneAndUpdate(
+      { userId },
+      {
+        $set: {
+          unreadByAdmin: 0,
+          'messages.$[m].isRead': true,
+          'messages.$[m].readAt': now,
+        },
+      },
+      {
+        arrayFilters: [{ 'm.senderRole': 'visitor', 'm.isRead': { $ne: true } }],
+        returnDocument: 'after',
+      }
+    ).lean();
+
+    if (hasUnreadVisitorMsgs) {
+      broadcastRealtimeEvent('support_chat_updated', {
+        userId,
+        readReceipt: true,
+        readerRole: 'admin',
+      });
+    }
+
     return res.json({ success: true, conversation: convo });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err?.message || 'Lỗi tải hội thoại.' });
@@ -170,6 +232,7 @@ supportChatRouter.post('/admin/conversations/:userId/reply', authenticate, requi
       senderName: adminName,
       text,
       createdAt: now,
+      isRead: false,
     };
 
     const convo = await SupportConversationModel.findOneAndUpdate(
@@ -181,11 +244,16 @@ supportChatRouter.post('/admin/conversations/:userId/reply', authenticate, requi
           lastMessageSender: 'admin',
           lastMessageAt: now,
           unreadByAdmin: 0,
+          'messages.$[m].isRead': true,
+          'messages.$[m].readAt': now,
         },
         $inc: { unreadByUser: 1 },
         $push: { messages: msgItem },
       },
-      { returnDocument: 'after' }
+      {
+        arrayFilters: [{ 'm.senderRole': 'visitor', 'm.isRead': { $ne: true } }],
+        returnDocument: 'after',
+      }
     ).lean();
 
     if (!convo) {
