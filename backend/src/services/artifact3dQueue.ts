@@ -16,6 +16,7 @@ import { sendToRabbitMQ, consumeRabbitMQ, QUEUES } from './rabbitmq';
 import { acquireUser3DLock, releaseUser3DLock, generate3DWithTrellis, pingTrellis } from './trellisClient.js';
 import { uploadToR2 } from './r2.js';
 import { broadcastRealtimeEvent } from './realtimeSync.js';
+import { logBenchmark } from '../utils/benchmarkLogger.js';
 
 const PYTHON_PATH = process.env.PYTHON_PATH || (process.platform === 'win32'
   ? 'C:\\Users\\HUYNH TAN LOC\\AppData\\Local\\Programs\\Python\\Python312\\python.exe'
@@ -332,6 +333,17 @@ async function runLocalVpsReconstruction(
   await cacheDelPattern('artifacts:*');
   job.status = 'completed';
   console.log(`[Local 3D Engine] ✓ Hoàn tất tạo 3D trên VPS! Model: ${finalModelUrl} (${(fileSize/1024/1024).toFixed(2)}MB, ${elapsedSeconds}s)`);
+  void logBenchmark({
+    module: 'ARTIFACTS',
+    action: 'BENCHMARK_3D_LOCAL_CPU',
+    label: `Tái tạo cổ vật 3D (${artifactId})`,
+    engineOrMethod: `Local CPU (${reconstructionMode})`,
+    durationMs: Math.round(elapsedSeconds * 1000),
+    resolutionOrMesh: `${pyResult.vertices || 0} vertices / ${pyResult.faces || 0} faces (GLB)`,
+    sizeBytes: fileSize,
+    inputCount: metadata.inputImagesCount,
+    extra: { artifactId, model3dUrl: finalModelUrl, isWatertight: metadata.isWatertight },
+  });
 
   broadcastRealtimeEvent('artifacts_updated', {
     action: 'update',
@@ -466,6 +478,17 @@ async function runJobInternal(job: I3DJobData): Promise<void> {
     await cacheDelPattern('artifacts:*');
     job.status = 'completed';
     console.log(`[3D Consumer] ✓ TRELLIS Job ${jobId} hoàn tất! Model: ${finalModelUrl} (${(trellisRes.sizeBytes/1024/1024).toFixed(2)}MB, ${trellisRes.generationTimeSeconds}s)`);
+    void logBenchmark({
+      module: 'ARTIFACTS',
+      action: 'BENCHMARK_3D_TRELLIS_GPU',
+      label: `Tái tạo cổ vật 3D (${artifactId})`,
+      engineOrMethod: `AI TRELLIS Cloud GPU (${reconstructionMode})`,
+      durationMs: Math.round((trellisRes.generationTimeSeconds || 0) * 1000),
+      resolutionOrMesh: `PBR Textured Mesh (GLB)`,
+      sizeBytes: trellisRes.sizeBytes,
+      inputCount: inputImagesCount,
+      extra: { artifactId, model3dUrl: finalModelUrl, jobId },
+    });
 
     // Broadcast real-time để client tự động hiển thị model 3D mới (không cần reload trang)
     broadcastRealtimeEvent('artifacts_updated', {
