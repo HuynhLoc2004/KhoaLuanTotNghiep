@@ -390,22 +390,32 @@ export async function executeAIChat(
       'Bạn là Trợ lý Di sản Ảo của Bảo tàng Lịch sử TP. Hồ Chí Minh. Nhiệm vụ của bạn là đồng hành, giải đáp thông tin và truyền cảm hứng văn hóa lịch sử cho khách tham quan.';
 
     let reply = '';
+    let usedGemini = false;
 
     // Nếu cấu hình dùng Google Gemini API (hoặc model gemini)
     if (aiSettings.provider === 'gemini' || modelName.includes('gemini')) {
-      if (apiKey) {
+      if (!apiKey) {
+        console.warn('[Gemini Warning] Chưa cấu hình GEMINI_API_KEY trong AISettings hoặc .env, chuyển sang fallback.');
+      } else {
         try {
           const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${apiKey}`;
 
-          // Chuẩn bị lịch sử hội thoại cho Gemini
+          // Chuẩn bị lịch sử hội thoại cho Gemini (bắt buộc bắt đầu bằng 'user' và xen kẽ user/model)
           const contents: any[] = [];
-
-          // Format chat history
           for (const item of history.slice(-6)) {
-            contents.push({
-              role: item.role === 'model' ? 'model' : 'user',
-              parts: [{ text: item.text }]
-            });
+            const role = item.role === 'model' ? 'model' : 'user';
+            const text = (item.text || '').trim();
+            if (!text) continue;
+            if (contents.length === 0 && role === 'model') continue; // Gemini từ chối nếu bắt đầu bằng 'model'
+            if (contents.length > 0 && contents[contents.length - 1].role === role) {
+              contents[contents.length - 1].parts[0].text += `\n${text}`;
+            } else {
+              contents.push({ role, parts: [{ text }] });
+            }
+          }
+          // Đảm bảo phần tử cuối trước prompt mới không phải 'user'
+          if (contents.length > 0 && contents[contents.length - 1].role === 'user') {
+            contents.pop();
           }
 
           // Lời nhắc kết hợp dữ liệu cơ sở và hàng rào bảo vệ tuyệt đối
@@ -450,9 +460,14 @@ ${userMessage}
           if (response.ok) {
             const data: any = await response.json();
             reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            if (reply) {
+              usedGemini = true;
+            } else {
+              console.warn('[Gemini Warning] Phản hồi 200 OK nhưng nội dung text rỗng:', JSON.stringify(data).slice(0, 300));
+            }
           } else {
             const errBody = await response.text();
-            console.warn(`[Gemini API Error ${response.status}]:`, errBody);
+            console.warn(`[Gemini API Error ${response.status}] model=${modelName}:`, errBody);
           }
         } catch (fetchErr: any) {
           console.warn('[Gemini Call Failed]:', fetchErr.message);
@@ -466,7 +481,7 @@ ${userMessage}
       const lower = userMessage.toLowerCase().trim();
 
       // Trường hợp A: Hỏi về danh tính / khả năng hỗ trợ ("bạn là ai", "bạn làm được gì", "giúp gì được")
-      const isIdentityQuery = /(bạn là ai|bạn tên gì|ai vậy|giới thiệu bản thân|bạn làm được gì|giúp được gì|hỗ trợ gì|chức năng gì)/i.test(lower);
+      const isIdentityQuery = /(bạn là ai|bạn tên gì|ai vậy|giới thiệu bản thân|bạn làm được gì|giúp được gì|hỗ trợ gì|chức năng gì|website gì|web gì|trang web này|hệ thống gì)/i.test(lower);
       // Trường hợp B: Chào hỏi tự nhiên ("chào", "hi", "hello", "alo", "ad ơi", "bạn ơi", "trợ lý ơi")
       const isGreeting = /^(chào|xin chào|hello|hi|alo|hé lô|chào bạn|chào ad|bạn ơi|ad ơi|trợ lý ơi|cho mình hỏi|ê|hey)(\s|$|[!,.?])/i.test(lower);
 
@@ -531,7 +546,7 @@ ${userMessage}
     return {
       reply,
       topic,
-      modelUsed: modelName,
+      modelUsed: usedGemini ? modelName : 'heritage_rag_fallback',
       suggestedQuestions,
       relatedRooms,
       relatedArtifacts
