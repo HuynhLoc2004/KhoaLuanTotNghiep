@@ -49,7 +49,7 @@ app.use(cors({
   origin: (_origin, callback) => callback(null, true),
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-  allowedHeaders: ['*']
+  allowedHeaders: ['Content-Type', 'Authorization', 'Cache-Control', 'Pragma', 'Expires', 'X-Requested-With']
 }));
 
 app.use(cookieParser());
@@ -77,7 +77,9 @@ app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads')
   maxAge: '30d',
   immutable: true,
   setHeaders: (res, filePath) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (!res.getHeader('Access-Control-Allow-Origin')) {
+      if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
@@ -103,7 +105,7 @@ app.get('/uploads/:filename', async (req, res, next) => {
 
   const localPath = path.join(process.cwd(), 'public', 'uploads', filename);
   if (fs.existsSync(localPath)) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     return res.sendFile(localPath);
@@ -133,7 +135,7 @@ app.get('/uploads/:filename', async (req, res, next) => {
 
         const contentType = response.headers.get('content-type') || (filename.endsWith('.png') ? 'image/png' : 'image/jpeg');
         res.setHeader('Content-Type', contentType);
-        res.setHeader('Access-Control-Allow-Origin', '*');
+        if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -159,7 +161,7 @@ app.get('/uploads/:filename', async (req, res, next) => {
             fs.writeFileSync(localPath, buffer);
           } catch {}
           res.setHeader('Content-Type', 'image/jpeg');
-          res.setHeader('Access-Control-Allow-Origin', '*');
+          if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
           res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
           res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
           return res.send(buffer);
@@ -168,6 +170,58 @@ app.get('/uploads/:filename', async (req, res, next) => {
     }
   } catch {}
 
+  try {
+    const remoteRes = await fetch(`https://museumhcm.duckdns.org/uploads/${encodeURIComponent(filename)}`);
+    if (remoteRes.ok) {
+      const buffer = Buffer.from(await remoteRes.arrayBuffer());
+      try {
+        const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
+        if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+        fs.writeFileSync(localPath, buffer);
+      } catch {}
+      res.setHeader('Content-Type', remoteRes.headers.get('content-type') || 'image/jpeg');
+      if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      return res.send(buffer);
+    }
+  } catch {}
+
+  next();
+});
+
+app.get(/^\/uploads\/(.+)$/, async (req, res, next) => {
+  const relPath = req.params[0];
+  if (!relPath || relPath.includes('..') || relPath.includes('\\')) {
+    return next();
+  }
+  const safeSegments = relPath.split('/').filter(Boolean);
+  if (safeSegments.length === 0) return next();
+  const localPath = path.join(process.cwd(), 'public', 'uploads', ...safeSegments);
+  if (fs.existsSync(localPath)) {
+    if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    return res.sendFile(localPath);
+  }
+  try {
+    const encodedPath = safeSegments.map((s) => encodeURIComponent(s)).join('/');
+    const remoteRes = await fetch(`https://museumhcm.duckdns.org/uploads/${encodedPath}`);
+    if (remoteRes.ok) {
+      const buffer = Buffer.from(await remoteRes.arrayBuffer());
+      try {
+        const localDir = path.dirname(localPath);
+        if (!fs.existsSync(localDir)) fs.mkdirSync(localDir, { recursive: true });
+        fs.writeFileSync(localPath, buffer);
+      } catch {}
+      const ct = remoteRes.headers.get('content-type') || (relPath.endsWith('.glb') ? 'model/gltf-binary' : 'application/octet-stream');
+      res.setHeader('Content-Type', ct);
+      if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      return res.send(buffer);
+    }
+  } catch {}
   next();
 });
 

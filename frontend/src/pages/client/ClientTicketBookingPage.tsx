@@ -57,11 +57,37 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
   });
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
 
+  const getLocalDateStr = (d: Date = new Date()) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const getSlotCloseMinutes = (slot: TicketTimeSlotItem): number | null => {
+    let closeStr = slot.closeTime;
+    if (!closeStr && slot.slotName) {
+      const m = slot.slotName.match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/);
+      if (m) closeStr = m[2];
+    }
+    if (!closeStr) return null;
+    const [h, min] = closeStr.split(':').map(Number);
+    return !isNaN(h) && !isNaN(min) ? h * 60 + min : null;
+  };
+
+  const isSlotExpiredForDate = (slot: TicketTimeSlotItem, dateStr: string): boolean => {
+    const todayStr = getLocalDateStr();
+    if (dateStr > todayStr) return false;
+    if (dateStr < todayStr) return true;
+    const closeMin = getSlotCloseMinutes(slot);
+    if (closeMin === null) return false;
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    return nowMin >= closeMin - 15;
+  };
+
   // Dữ liệu đặt vé
-  const [visitDate, setVisitDate] = useState<string>(() => {
-    const today = new Date();
-    return today.toISOString().split('T')[0];
-  });
+  const [visitDate, setVisitDate] = useState<string>(() => getLocalDateStr());
   const [selectedSlot, setSelectedSlot] = useState<string>('');
   const [ticketQuantities, setTicketQuantities] = useState<Record<string, number>>({});
 
@@ -137,10 +163,19 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
       }
       if (res && res.timeSlots && res.timeSlots.length > 0) {
         setTimeSlots(res.timeSlots);
-        setSelectedSlot((prev) => {
-          const exists = res.timeSlots.some((s) => s.slotName === prev);
-          return exists ? prev : res.timeSlots[0].slotName;
-        });
+        const validSlot = res.timeSlots.find((s) => !isSlotExpiredForDate(s, visitDate));
+        if (!validSlot) {
+          const tomorrow = new Date();
+          tomorrow.setDate(tomorrow.getDate() + 1);
+          setVisitDate(getLocalDateStr(tomorrow));
+          setSelectedSlot(res.timeSlots[0].slotName);
+        } else {
+          setSelectedSlot((prev) => {
+            const prevObj = res.timeSlots.find((s) => s.slotName === prev);
+            if (prevObj && !isSlotExpiredForDate(prevObj, visitDate)) return prev;
+            return validSlot.slotName;
+          });
+        }
       }
       if (res && (res as any).operatingHours) {
         setOperatingHours((res as any).operatingHours);
@@ -194,6 +229,17 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
 
     if (items.length === 0) {
       showToast('Vui lòng chọn ít nhất 1 vé tham quan', 'warning');
+      return;
+    }
+
+    if (!visitDate || visitDate < getLocalDateStr()) {
+      showToast('Không thể đặt vé cho ngày trong quá khứ. Vui lòng chọn từ ngày hôm nay trở đi.', 'warning');
+      return;
+    }
+
+    const chosenSlotObj = timeSlots.find((s) => s.slotName === selectedSlot);
+    if (chosenSlotObj && isSlotExpiredForDate(chosenSlotObj, visitDate)) {
+      showToast('Khung giờ này trong ngày hôm nay đã kết thúc hoặc sắp đóng cửa. Vui lòng chọn khung giờ khác hoặc ngày tiếp theo.', 'warning');
       return;
     }
 
@@ -345,7 +391,7 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const minSelectableDate = new Date().toISOString().split('T')[0];
+  const minSelectableDate = getLocalDateStr();
 
   return (
     <div
@@ -436,7 +482,15 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
                           type="date"
                           min={minSelectableDate}
                           value={visitDate}
-                          onChange={(e) => setVisitDate(e.target.value)}
+                          onChange={(e) => {
+                            const nextDate = e.target.value < minSelectableDate ? minSelectableDate : e.target.value;
+                            setVisitDate(nextDate);
+                            const currentObj = timeSlots.find((s) => s.slotName === selectedSlot);
+                            if (currentObj && isSlotExpiredForDate(currentObj, nextDate)) {
+                              const validSlot = timeSlots.find((s) => !isSlotExpiredForDate(s, nextDate));
+                              if (validSlot) setSelectedSlot(validSlot.slotName);
+                            }
+                          }}
                           required
                           className="client-booking-input"
                         />
@@ -454,13 +508,15 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
                         >
                           {timeSlots.map((slot) => {
                             const timeText = slot.openTime && slot.closeTime ? `${slot.openTime} – ${slot.closeTime}` : '';
-                            const displayText = slot.slotName.includes('–') || slot.slotName.includes('-')
+                            const baseText = slot.slotName.includes('–') || slot.slotName.includes('-')
                               ? slot.slotName
                               : timeText
                                 ? `${slot.slotName} (${timeText})`
                                 : slot.slotName;
+                            const expired = isSlotExpiredForDate(slot, visitDate);
+                            const displayText = expired ? `${baseText} (Đã hết giờ)` : baseText;
                             return (
-                              <option key={slot.id} value={slot.slotName} style={{ background: '#0D111A', color: '#F8FAFC' }}>
+                              <option key={slot.id} value={slot.slotName} disabled={expired} style={{ background: '#0D111A', color: expired ? '#64748B' : '#F8FAFC' }}>
                                 {displayText}
                               </option>
                             );

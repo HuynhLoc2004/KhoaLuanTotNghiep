@@ -188,15 +188,49 @@ ticketsRouter.post('/checkout', async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, message: 'Vui lòng chọn ngày tham quan bảo tàng' });
     }
 
-    const selectedDate = new Date(visitDate);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (isNaN(selectedDate.getTime()) || selectedDate < today) {
-      return res.status(400).json({ success: false, message: 'Ngày tham quan không hợp lệ hoặc đã qua' });
+    // Chuẩn hóa ngày tham quan theo múi giờ Việt Nam (UTC+7) để tránh lệch ngày UTC
+    const dateMatch = String(visitDate).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!dateMatch) {
+      return res.status(400).json({ success: false, message: 'Định dạng ngày tham quan không hợp lệ (YYYY-MM-DD)' });
+    }
+    const visitDateStr = `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}`;
+    const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const todayVnStr = vnNow.toISOString().slice(0, 10);
+
+    if (visitDateStr < todayVnStr) {
+      return res.status(400).json({ success: false, message: 'Không thể đặt vé cho ngày trong quá khứ. Vui lòng chọn từ ngày hôm nay trở đi.' });
     }
 
     if (!timeSlot || !timeSlot.trim()) {
       return res.status(400).json({ success: false, message: 'Vui lòng chọn khung giờ tham quan' });
+    }
+
+    // Nếu đặt vé cho ngày hôm nay, không cho phép đặt khung giờ đã kết thúc (hoặc sát giờ đóng cửa < 15 phút)
+    if (visitDateStr === todayVnStr) {
+      const slotRes = await pgPool.query(
+        `SELECT close_time FROM ticket_time_slots WHERE slot_name = $1 LIMIT 1;`,
+        [timeSlot.trim()]
+      ).catch(() => ({ rows: [] }));
+
+      let closeTimeStr: string | null = slotRes.rows[0]?.close_time || null;
+      if (!closeTimeStr) {
+        const rangeMatch = timeSlot.match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/);
+        if (rangeMatch) closeTimeStr = rangeMatch[2];
+      }
+
+      if (closeTimeStr) {
+        const [ch, cm] = closeTimeStr.split(':').map(Number);
+        if (!isNaN(ch) && !isNaN(cm)) {
+          const nowMinutesVn = vnNow.getUTCHours() * 60 + vnNow.getUTCMinutes();
+          const closeMinutes = ch * 60 + cm;
+          if (nowMinutesVn >= closeMinutes - 15) {
+            return res.status(400).json({
+              success: false,
+              message: `Khung giờ "${timeSlot.trim()}" trong ngày hôm nay đã kết thúc hoặc sắp đóng cửa. Vui lòng chọn khung giờ khác hoặc ngày tham quan tiếp theo.`
+            });
+          }
+        }
+      }
     }
 
     if (!Array.isArray(items) || items.length === 0) {

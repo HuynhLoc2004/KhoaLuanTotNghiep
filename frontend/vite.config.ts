@@ -29,7 +29,20 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    host: true
+    host: true,
+    proxy: {
+      '/uploads': {
+        target: 'https://museumhcm.duckdns.org',
+        changeOrigin: true,
+        secure: false,
+      },
+      '/grafana': {
+        target: 'https://museumhcm.duckdns.org',
+        changeOrigin: true,
+        secure: false,
+        ws: false,
+      }
+    }
   }
 });
 

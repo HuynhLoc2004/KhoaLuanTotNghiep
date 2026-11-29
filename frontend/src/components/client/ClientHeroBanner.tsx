@@ -115,6 +115,8 @@ export const ClientHeroBanner: React.FC<ClientHeroBannerProps> = ({
             alt={branding.museumName || 'Bảo tàng Lịch sử'}
             className="client-hero-media"
             loading="eager"
+            fetchPriority="high"
+            decoding="async"
             onError={() => handleImageError(activeImageUrl)}
           />
         ) : (

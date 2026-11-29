@@ -265,7 +265,49 @@ roomsRouter.put('/:id', async (req: Request, res: Response) => {
     const query = mongoose.isValidObjectId(id)
       ? { $or: [{ id }, { _id: id }, { code: id }] }
       : { $or: [{ id }, { code: id }] };
-    const room = await RoomModel.findOne(query);
+    let room = await RoomModel.findOne(query);
+    if (!room) {
+      // Fallback: tìm trong PostgreSQL Primary và tự động đồng bộ sang MongoDB Mirror nếu thiếu
+      const pgRes = await pgPool.query(
+        `SELECT * FROM rooms WHERE id = $1 OR code = $1 LIMIT 1;`,
+        [id]
+      ).catch(() => ({ rows: [] as any[] }));
+      const pgRow = pgRes.rows[0];
+      if (pgRow) {
+        const hsRes = await pgPool.query(`SELECT * FROM hotspots WHERE room_id = $1;`, [pgRow.id]).catch(() => ({ rows: [] as any[] }));
+        room = new RoomModel({
+          id: pgRow.id,
+          code: pgRow.code,
+          name: pgRow.name,
+          period: pgRow.period,
+          category: pgRow.category,
+          description: pgRow.description || '',
+          panoramaUrl: pgRow.panorama_url,
+          thumbnailUrl: pgRow.thumbnail_url,
+          initialView: pgRow.initial_view || { pitch: 0, yaw: 0, fov: 90 },
+          orderIndex: pgRow.order_index ?? 1,
+          active: pgRow.active ?? true,
+          aiVoiceEnabled: pgRow.ai_voice_enabled ?? false,
+          aiKnowledgePrompt: pgRow.ai_knowledge_prompt || '',
+          aiScript: pgRow.ai_script || '',
+          aiVoiceLang: pgRow.ai_voice_lang || 'vi-south',
+          qrScanCount: pgRow.qr_scan_count ?? 0,
+          scenesCount: pgRow.scenes_count ?? 1,
+          audioUrl: pgRow.audio_url || '',
+          translations: pgRow.translations || {},
+          hotspots: (hsRes.rows || []).map((h: any) => ({
+            id: h.id,
+            type: h.type,
+            title: h.title,
+            description: h.description || '',
+            targetRoomId: h.target_room_id,
+            artifactId: h.artifact_id,
+            pitch: h.pitch,
+            yaw: h.yaw
+          }))
+        });
+      }
+    }
     if (!room) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy gian phòng' });
     }

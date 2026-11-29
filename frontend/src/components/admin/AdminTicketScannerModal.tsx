@@ -43,6 +43,8 @@ export const AdminTicketScannerModal: React.FC<AdminTicketScannerModalProps> = (
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const manualInputRef = useRef<HTMLInputElement>(null);
+  const nativeDetectorRef = useRef<any>(null);
+  const nativeDetectBusyRef = useRef<boolean>(false);
 
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [isLiveCameraSupported, setIsLiveCameraSupported] = useState<boolean>(true);
@@ -234,12 +236,31 @@ export const AdminTicketScannerModal: React.FC<AdminTicketScannerModalProps> = (
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
             const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
             const code = jsQR(imageData.data, imageData.width, imageData.height, {
-              inversionAttempts: 'dontInvert'
+              inversionAttempts: 'attemptBoth'
             });
 
             if (code && code.data && code.data.trim()) {
               handleQRCodeDetected(code.data.trim());
               return;
+            }
+
+            // Fallback dùng Chrome BarcodeDetector (nhận diện tốt hơn trên webcam laptop)
+            const BarcodeDetectorCtor = (window as any).BarcodeDetector;
+            if (BarcodeDetectorCtor && !nativeDetectBusyRef.current) {
+              try {
+                if (!nativeDetectorRef.current) {
+                  nativeDetectorRef.current = new BarcodeDetectorCtor({ formats: ['qr_code'] });
+                }
+                nativeDetectBusyRef.current = true;
+                nativeDetectorRef.current.detect(video).then((barcodes: any[]) => {
+                  const val = barcodes?.[0]?.rawValue?.trim();
+                  if (val) handleQRCodeDetected(val);
+                }).catch(() => {}).finally(() => {
+                  nativeDetectBusyRef.current = false;
+                });
+              } catch {
+                nativeDetectBusyRef.current = false;
+              }
             }
           }
         }
@@ -316,11 +337,12 @@ export const AdminTicketScannerModal: React.FC<AdminTicketScannerModalProps> = (
       }
     }
 
-    // 2. Thử jsQR với nhiều kích thước scale và 4 góc xoay (0, 90, 180, 270)
-    const scales = [
-      { maxDim: 1200 }, // Kích thước tối ưu cho ảnh camera độ phân giải cao
-      { maxDim: 700 },  // Kích thước thu nhỏ cho ảnh chụp tổng thể hóa đơn
-      { maxDim: 0 }     // Kích thước gốc của ảnh
+    // 2. Thử jsQR với nhiều kích thước scale (kể cả phóng to 2x cho QR nhỏ trong ảnh chụp màn hình) và 4 góc xoay
+    const scales: Array<{ maxDim: number; factor?: number }> = [
+      { maxDim: 0 },       // Kích thước gốc của ảnh
+      { maxDim: 0, factor: 2 }, // Phóng to 2x giúp đọc QR nhỏ trong ảnh chụp modal/thẻ vé
+      { maxDim: 1200 },    // Kích thước tối ưu cho ảnh camera độ phân giải cao
+      { maxDim: 700 }      // Kích thước thu nhỏ cho ảnh chụp tổng thể hóa đơn
     ];
 
     const baseCanvas = document.createElement('canvas');
@@ -331,7 +353,12 @@ export const AdminTicketScannerModal: React.FC<AdminTicketScannerModalProps> = (
       let w = img.naturalWidth || img.width;
       let h = img.naturalHeight || img.height;
 
-      if (s.maxDim > 0 && (w > s.maxDim || h > s.maxDim)) {
+      if (s.factor && Math.max(w, h) <= 1400) {
+        w = Math.round(w * s.factor);
+        h = Math.round(h * s.factor);
+      } else if (s.factor) {
+        continue;
+      } else if (s.maxDim > 0 && (w > s.maxDim || h > s.maxDim)) {
         if (w > h) {
           h = Math.round((h * s.maxDim) / w);
           w = s.maxDim;
@@ -341,10 +368,13 @@ export const AdminTicketScannerModal: React.FC<AdminTicketScannerModalProps> = (
         }
       }
 
-      baseCanvas.width = w;
-      baseCanvas.height = h;
-      baseCtx.clearRect(0, 0, w, h);
-      baseCtx.drawImage(img, 0, 0, w, h);
+      const pad = 24;
+      baseCanvas.width = w + pad * 2;
+      baseCanvas.height = h + pad * 2;
+      // Tô nền trắng + vùng đệm (quiet zone) để giải mã chuẩn cả ảnh PNG nền trong suốt hoặc ảnh cắt sát viền
+      baseCtx.fillStyle = '#ffffff';
+      baseCtx.fillRect(0, 0, baseCanvas.width, baseCanvas.height);
+      baseCtx.drawImage(img, pad, pad, w, h);
 
       for (const angle of [0, 90, 180, 270]) {
         let testCanvas = baseCanvas;

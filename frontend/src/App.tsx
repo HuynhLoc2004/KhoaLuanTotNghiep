@@ -1,14 +1,7 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, Suspense, lazy } from 'react';
 import './styles/theme.css';
 import './styles/admin.css';
 import './styles/artifacts.css';
-import { Sidebar } from './components/Sidebar';
-import { Header } from './components/Header';
-import { AdminRoomsPage } from './pages/admin/AdminRoomsPage';
-import { AdminPanoramaStudio } from './pages/admin/AdminPanoramaStudio';
-import { AdminLoginPage } from './pages/admin/AdminLoginPage';
-import { AdminArtifactsPage } from './pages/admin/AdminArtifactsPage';
-import { PublicArtifactView } from './pages/public/PublicArtifactView';
 import { MuseumRoom, AdminTab, Artifact, TopicItem } from './types';
 import { api, resolveMediaUrl } from './services/api';
 import { Loader2, AlertCircle, Landmark, RefreshCw, QrCode, Bot } from 'lucide-react';
@@ -18,29 +11,37 @@ import { ThemeProvider } from './context/ThemeContext';
 import { SystemBrandingProvider, useSystemBranding } from './context/SystemBrandingContext';
 import { MaintenanceProvider, useMaintenance } from './context/MaintenanceContext';
 import { ClientMaintenanceView } from './components/client/ClientMaintenanceView';
-
-import { PocStitchingPage } from './pages/PocStitchingPage';
-import { AdminLanguagePage } from './pages/admin/AdminLanguagePage';
-import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
-import { AdminLogsPage } from './pages/admin/AdminLogsPage';
-import { AdminHomepageCMSPage } from './pages/admin/AdminHomepageCMSPage';
-import { AdminShowcasePage } from './pages/admin/AdminShowcasePage';
-import { AdminGuideCMSPage } from './pages/admin/AdminGuideCMSPage';
-import { AdminUsersPage } from './pages/admin/AdminUsersPage';
-import { AdminTicketsPage } from './pages/admin/AdminTicketsPage';
-import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
 import { ClientTranslationProvider, useClientTranslation } from './context/ClientTranslationContext';
 import { ClientHomePage } from './pages/client/ClientHomePage';
-import { ClientTourView } from './pages/client/ClientTourView';
-import { ClientRoomsPage } from './pages/client/ClientRoomsPage';
-import { ClientArtifactsPage } from './pages/client/ClientArtifactsPage';
-import { ClientGuidePage } from './pages/client/ClientGuidePage';
-import { ClientLoginOtpModal } from './components/client/ClientLoginOtpModal';
-import { QRScannerModal } from './components/client/QRScannerModal';
-import { GaussianSplatRoomViewer } from './components/GaussianSplatRoomViewer';
-import { ClientAIAssistantModal } from './components/client/ClientAIAssistantModal';
-import { UserProfilePage } from './pages/client/UserProfilePage';
-import { ClientTicketBookingPage } from './pages/client/ClientTicketBookingPage';
+
+// Lazy-load các trang phụ & khu vực Admin/3D để giảm kích thước bundle ban đầu (tối ưu FCP/LCP Lighthouse)
+const Sidebar = lazy(() => import('./components/Sidebar').then((m) => ({ default: m.Sidebar })));
+const Header = lazy(() => import('./components/Header').then((m) => ({ default: m.Header })));
+const AdminRoomsPage = lazy(() => import('./pages/admin/AdminRoomsPage').then((m) => ({ default: m.AdminRoomsPage })));
+const AdminPanoramaStudio = lazy(() => import('./pages/admin/AdminPanoramaStudio').then((m) => ({ default: m.AdminPanoramaStudio })));
+const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })));
+const AdminArtifactsPage = lazy(() => import('./pages/admin/AdminArtifactsPage').then((m) => ({ default: m.AdminArtifactsPage })));
+const PublicArtifactView = lazy(() => import('./pages/public/PublicArtifactView').then((m) => ({ default: m.PublicArtifactView })));
+const PocStitchingPage = lazy(() => import('./pages/PocStitchingPage').then((m) => ({ default: m.PocStitchingPage })));
+const AdminLanguagePage = lazy(() => import('./pages/admin/AdminLanguagePage').then((m) => ({ default: m.AdminLanguagePage })));
+const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage })));
+const AdminLogsPage = lazy(() => import('./pages/admin/AdminLogsPage').then((m) => ({ default: m.AdminLogsPage })));
+const AdminHomepageCMSPage = lazy(() => import('./pages/admin/AdminHomepageCMSPage').then((m) => ({ default: m.AdminHomepageCMSPage })));
+const AdminShowcasePage = lazy(() => import('./pages/admin/AdminShowcasePage').then((m) => ({ default: m.AdminShowcasePage })));
+const AdminGuideCMSPage = lazy(() => import('./pages/admin/AdminGuideCMSPage').then((m) => ({ default: m.AdminGuideCMSPage })));
+const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })));
+const AdminTicketsPage = lazy(() => import('./pages/admin/AdminTicketsPage').then((m) => ({ default: m.AdminTicketsPage })));
+const AdminAnalyticsPage = lazy(() => import('./pages/admin/AdminAnalyticsPage').then((m) => ({ default: m.AdminAnalyticsPage })));
+const ClientTourView = lazy(() => import('./pages/client/ClientTourView').then((m) => ({ default: m.ClientTourView })));
+const ClientRoomsPage = lazy(() => import('./pages/client/ClientRoomsPage').then((m) => ({ default: m.ClientRoomsPage })));
+const ClientArtifactsPage = lazy(() => import('./pages/client/ClientArtifactsPage').then((m) => ({ default: m.ClientArtifactsPage })));
+const ClientGuidePage = lazy(() => import('./pages/client/ClientGuidePage').then((m) => ({ default: m.ClientGuidePage })));
+const ClientLoginOtpModal = lazy(() => import('./components/client/ClientLoginOtpModal').then((m) => ({ default: m.ClientLoginOtpModal })));
+const QRScannerModal = lazy(() => import('./components/client/QRScannerModal').then((m) => ({ default: m.QRScannerModal })));
+const GaussianSplatRoomViewer = lazy(() => import('./components/GaussianSplatRoomViewer').then((m) => ({ default: m.GaussianSplatRoomViewer })));
+const ClientAIAssistantModal = lazy(() => import('./components/client/ClientAIAssistantModal').then((m) => ({ default: m.ClientAIAssistantModal })));
+const UserProfilePage = lazy(() => import('./pages/client/UserProfilePage').then((m) => ({ default: m.UserProfilePage })));
+const ClientTicketBookingPage = lazy(() => import('./pages/client/ClientTicketBookingPage').then((m) => ({ default: m.ClientTicketBookingPage })));
 
 interface DraggableFloatingAIButtonProps {
   onClick: () => void;
@@ -1161,7 +1162,9 @@ export const App: React.FC = () => {
           <SystemBrandingProvider>
             <MaintenanceProvider>
               <AuthProvider>
-                <AppContent />
+                <Suspense fallback={<div style={{ minHeight: '100vh', background: '#0A0D14' }} />}>
+                  <AppContent />
+                </Suspense>
               </AuthProvider>
             </MaintenanceProvider>
           </SystemBrandingProvider>
