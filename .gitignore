@@ -25,3 +25,24 @@ maintenance_flag/*.flag
 test_img/
 *.glb
 *.tsbuildinfo
+
+# Thesis reports, slides, posters, media & temporary scripts
+baocaokhoaluan/
+poster/
+slide_previews/
+anh_bo_sung/
+docs/
+*.docx
+*.pdf
+*.pptx
+*.mp3
+~$*
+*.bak_*
+maintenance_flag/*.json
+backend/maintenance_flag/*.json
+/*.py
+/*.ps1
+/*.png
+/*.jmx
+docker-compose.local.yml
+

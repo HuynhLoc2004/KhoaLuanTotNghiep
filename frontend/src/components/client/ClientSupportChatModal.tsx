@@ -56,7 +56,6 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
     }
   }, [isOpen, user?.id]);
 
-  // Lắng nghe SSE thời gian thực khi Quản lý phản hồi
   useEffect(() => {
     if (!isOpen || !user) return;
     const es = new EventSource(`${API_BASE}/system/events`);
@@ -100,45 +99,47 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
 
   if (!isOpen) return null;
 
-  const museumTitle = branding.shortName || branding.museumName || 'Bảo tàng Lịch sử';
+  const museumTitle = branding.shortName || branding.museumName || 'Bảo tàng Lịch sử TP.HCM';
   const messages = conversation?.messages || [];
 
   return (
-    <div
-      className="ai-widget-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="ai-widget-window" role="dialog" aria-label="Nhắn tin với Quản lý Bảo tàng">
-        {/* Header đồng bộ giao diện Dark-Gold */}
+    <div className="ai-widget-backdrop" onClick={onClose}>
+      <div
+        className="ai-widget-window"
+        role="dialog"
+        aria-label="Hỗ trợ trực tiếp Quản lý Bảo tàng"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="ai-widget-mobile-handle" />
+
+        {/* HEADER ĐỒNG BỘ 100% VỚI TRỢ LÝ AI */}
         <div className="ai-widget-header">
-          <div className="ai-widget-header-info">
-            <div className="ai-widget-avatar">
-              <MessageSquare size={18} />
-              <span className="ai-widget-online-dot" />
+          <div className="ai-widget-header-brand">
+            <div className="ai-brand-avatar">
+              <MessageSquare size={15} />
             </div>
-            <div>
-              <h3 className="ai-widget-title">Hỗ trợ trực tiếp Quản lý</h3>
-              <p className="ai-widget-subtitle">
+            <div className="ai-brand-text">
+              <span className="ai-brand-title">Hỗ trợ trực tiếp Quản lý</span>
+              <span className="ai-brand-desc">
                 {museumTitle} • {conversation?.status === 'resolved' ? 'Đã xử lý' : 'Phản hồi trực tuyến'}
-              </p>
+              </span>
             </div>
           </div>
-          <div className="ai-widget-header-actions">
+
+          <div className="ai-widget-header-controls">
             <button
               type="button"
-              className="ai-widget-icon-btn"
+              className="ai-ctrl-btn ai-ctrl-close"
               onClick={onClose}
-              title="Đóng cửa sổ"
+              title="Thu nhỏ cửa sổ"
               aria-label="Đóng"
             >
-              <X size={16} />
+              <X size={15} />
             </button>
           </div>
         </div>
 
-        {/* Nội dung chính */}
+        {/* NỘI DUNG HỘI THOẠI */}
         {!user ? (
           <div className="support-chat-login-gate">
             <div className="support-chat-gate-icon">
@@ -159,23 +160,25 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
             </button>
           </div>
         ) : (
-          <>
-            <div className="ai-widget-stream" ref={streamRef}>
+          <div className="ai-widget-chat-pane">
+            <div ref={streamRef} className="ai-chat-stream">
               {isLoading ? (
                 <div className="support-chat-empty">
                   <Loader2 size={22} className="spin" />
                   <span>Đang tải cuộc trò chuyện...</span>
                 </div>
               ) : messages.length === 0 ? (
-                <div className="ai-msg ai-msg-model">
-                  <div className="ai-msg-avatar">
-                    <ShieldCheck size={15} />
+                <div className="ai-stream-row is-bot-msg">
+                  <div className="ai-bot-avatar-tiny">
+                    <ShieldCheck size={13} />
                   </div>
-                  <div className="ai-msg-content">
-                    <div className="ai-msg-bubble">
-                      Xin chào <strong>{user.fullName || user.username || user.email}</strong>!
-                      Bạn cần hỗ trợ đặt vé đoàn, tham quan thực tế hay góp ý về nội dung trưng bày?
-                      Hãy gửi tin nhắn để Quản lý Bảo tàng phản hồi trực tiếp nhé.
+                  <div className="ai-bubble-col">
+                    <div className="ai-chat-bubble">
+                      <div className="ai-bubble-content">
+                        Xin chào <strong>{user.fullName || user.username || user.email}</strong>!
+                        Bạn cần hỗ trợ đặt vé đoàn, tham quan thực tế hay góp ý về nội dung trưng bày?
+                        Hãy gửi tin nhắn để Quản lý Bảo tàng phản hồi trực tiếp nhé.
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -186,20 +189,25 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
                     ? new Date(msg.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
                     : '';
                   return (
-                    <div key={msg.id} className={`ai-msg ${isVisitor ? 'ai-msg-user' : 'ai-msg-model'}`}>
+                    <div
+                      key={msg.id}
+                      className={`ai-stream-row ${isVisitor ? 'is-user-msg' : 'is-bot-msg'}`}
+                    >
                       {!isVisitor && (
-                        <div className="ai-msg-avatar" title={msg.senderName}>
-                          <ShieldCheck size={15} />
+                        <div className="ai-bot-avatar-tiny" title={msg.senderName}>
+                          <ShieldCheck size={13} />
                         </div>
                       )}
-                      <div className="ai-msg-content">
+                      <div className="ai-bubble-col">
                         {!isVisitor && (
                           <span className="support-chat-sender-tag">
                             <UserCheck size={11} /> {msg.senderName || 'Quản lý Bảo tàng'}
                           </span>
                         )}
-                        <div className="ai-msg-bubble">{msg.text}</div>
-                        <span className="ai-msg-time">{timeStr}</span>
+                        <div className="ai-chat-bubble">
+                          <div className="ai-bubble-content">{msg.text}</div>
+                        </div>
+                        <span className="ai-time-label">{timeStr}</span>
                       </div>
                     </div>
                   );
@@ -212,35 +220,37 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
                   <span>Cuộc trò chuyện đã được đánh dấu hoàn tất (gửi tin mới để mở lại)</span>
                 </div>
               )}
+
+              {errorMsg && (
+                <div className="ai-status-alert is-error" style={{ margin: '6px 0' }}>
+                  <AlertCircle size={13} />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
             </div>
 
-            {errorMsg && (
-              <div className="support-chat-error-bar">
-                <AlertCircle size={14} />
-                <span>{errorMsg}</span>
-              </div>
-            )}
-
-            <form className="ai-widget-composer" onSubmit={handleSend}>
-              <input
-                type="text"
-                className="ai-widget-input"
-                placeholder="Nhập tin nhắn gửi Quản lý bảo tàng..."
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                disabled={isSending}
-                maxLength={2000}
-              />
-              <button
-                type="submit"
-                className="ai-widget-send-btn"
-                disabled={!inputText.trim() || isSending}
-                aria-label="Gửi tin nhắn"
-              >
-                {isSending ? <Loader2 size={16} className="spin" /> : <Send size={16} />}
-              </button>
-            </form>
-          </>
+            <div className="ai-widget-input-footer">
+              <form onSubmit={handleSend} className="ai-footer-form">
+                <input
+                  type="text"
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  placeholder="Nhập tin nhắn gửi Quản lý bảo tàng..."
+                  className="ai-footer-input"
+                  disabled={isSending}
+                  maxLength={2000}
+                />
+                <button
+                  type="submit"
+                  disabled={!inputText.trim() || isSending}
+                  className="ai-footer-send-btn"
+                  aria-label="Gửi tin nhắn"
+                >
+                  {isSending ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
+                </button>
+              </form>
+            </div>
+          </div>
         )}
       </div>
     </div>

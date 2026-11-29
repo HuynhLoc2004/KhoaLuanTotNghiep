@@ -4318,7 +4318,7 @@ html {
 /* Nút cuộn nhanh về đỉnh trang (Quick Scroll To Top Floating Button) - Tách biệt rõ ràng với Trợ lý AI */
 .client-floating-scroll-top {
   position: fixed;
-  bottom: 84px;
+  bottom: 132px;
   right: 28px;
   width: 42px;
   height: 42px;
@@ -4356,7 +4356,7 @@ html {
 
 @media (max-width: 768px) {
   .client-floating-scroll-top {
-    bottom: max(78px, calc(env(safe-area-inset-bottom, 12px) + 68px));
+    bottom: calc(max(22px, env(safe-area-inset-bottom, 12px) + 12px) + 108px);
     right: 19px;
     width: 38px;
     height: 38px;

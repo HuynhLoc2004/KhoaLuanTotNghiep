@@ -115,6 +115,12 @@ jobs:
             echo ">>> [3.1] Build trước Docker Images (Website cũ vẫn hoạt động trong lúc build)..."
             $COMPOSE_CMD build
 
+            echo ">>> [3.1.5] Tự động kích hoạt chế độ bảo trì ở Client trước khi chuyển đổi container..."
+            if [ -f "maintenance.sh" ]; then
+              chmod +x maintenance.sh || true
+              bash maintenance.sh on "Hệ thống đang tự động nâng cấp phiên bản mới qua CI/CD. Trang web sẽ tự động kết nối lại sau ít phút." 5 || true
+            fi
+
             echo ">>> [3.2] Khởi chạy / Cập nhật các container (Chuyển đổi tức thì)..."
             # Dừng nhanh container cũ với timeout 5s để tránh deadlock socket/I/O làm kẹt tiến trình SSH
             docker stop -t 5 museum_backend museum_frontend 2>/dev/null || true
@@ -136,7 +142,11 @@ jobs:
 
             if [ "$DEPLOY_SUCCESS" != "true" ]; then
               echo "❌ Deploy thất bại sau 3 lần thử!"
-              rm -f maintenance_flag/maintenance.flag || true
+              if [ -f "maintenance.sh" ]; then
+                bash maintenance.sh off || true
+              else
+                rm -f maintenance_flag/maintenance.flag || true
+              fi
               exit 1
             fi
 
@@ -154,6 +164,13 @@ jobs:
               echo "Chờ Backend online và sẵn sàng kết nối... ($COUNT/$MAX_RETRIES)"
               sleep 2
             done
+
+            echo ">>> Tự động tắt chế độ bảo trì và mở lại website cho khách tham quan..."
+            if [ -f "maintenance.sh" ]; then
+              bash maintenance.sh off || true
+            else
+              rm -f maintenance_flag/maintenance.flag || true
+            fi
 
             docker image prune -f || true
             $COMPOSE_CMD ps
