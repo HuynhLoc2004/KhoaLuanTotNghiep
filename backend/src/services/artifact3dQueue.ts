@@ -294,12 +294,18 @@ async function runLocalVpsReconstruction(
     console.warn('[Local 3D Engine] R2 CDN backup bỏ qua, dùng đường dẫn cục bộ:', r2Err.message);
   }
 
-  const reconstructionMode = job.reconstructionMode || (job.backImagePath ? 'front_back' : 'single');
+  const uploadedImagesCount = 1 + extraImages.length;
+  const processedImagesCount = 1 + (job.backImagePath && fs.existsSync(job.backImagePath) ? 1 : 0);
+  const effectiveMode = uploadedImagesCount === 1 ? 'single' : (job.reconstructionMode || (processedImagesCount > 1 ? 'front_back' : 'single'));
+  const modeDetail = uploadedImagesCount === 1
+    ? 'single - 1 ảnh'
+    : `${effectiveMode} - ${uploadedImagesCount} ảnh tải lên, xử lý ${processedImagesCount} ảnh trước/sau`;
+
   let fileHash = computeFileHash(imagePath);
   if (job.backImagePath && fs.existsSync(job.backImagePath)) {
     fileHash += `_back_${computeFileHash(job.backImagePath).substring(0, 8)}`;
   }
-  fileHash += `_local_vps_${reconstructionMode}_v19`;
+  fileHash += `_local_vps_${effectiveMode}_v19`;
 
   const metadata = {
     aiEngine: 'local_vps',
@@ -307,8 +313,9 @@ async function runLocalVpsReconstruction(
     format: 'glb',
     sizeBytes: fileSize,
     generationTimeSeconds: elapsedSeconds,
-    reconstructionMode,
-    inputImagesCount: 1 + (job.backImagePath ? 1 : 0),
+    reconstructionMode: effectiveMode,
+    inputImagesCount: uploadedImagesCount,
+    processedImagesCount,
     vertices: pyResult.vertices || 0,
     faces: pyResult.faces || 0,
     isWatertight: pyResult.isWatertight ?? true,
@@ -337,12 +344,12 @@ async function runLocalVpsReconstruction(
     module: 'ARTIFACTS',
     action: 'BENCHMARK_3D_LOCAL_CPU',
     label: `Tái tạo cổ vật 3D (${artifactId})`,
-    engineOrMethod: `Local CPU (${reconstructionMode})`,
+    engineOrMethod: `Local CPU (${modeDetail})`,
     durationMs: Math.round(elapsedSeconds * 1000),
     resolutionOrMesh: `${pyResult.vertices || 0} vertices / ${pyResult.faces || 0} faces (GLB)`,
     sizeBytes: fileSize,
-    inputCount: metadata.inputImagesCount,
-    extra: { artifactId, model3dUrl: finalModelUrl, isWatertight: metadata.isWatertight },
+    inputCount: uploadedImagesCount,
+    extra: { artifactId, model3dUrl: finalModelUrl, processedImagesCount, isWatertight: metadata.isWatertight },
   });
 
   broadcastRealtimeEvent('artifacts_updated', {
