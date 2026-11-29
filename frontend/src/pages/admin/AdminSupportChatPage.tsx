@@ -14,11 +14,19 @@ import {
   Inbox,
   ArrowLeft,
   Check,
-  CheckCheck
+  CheckCheck,
+  ImagePlus,
+  X
 } from 'lucide-react';
-import { API_BASE, api } from '../../services/api';
-import { SupportConversation } from '../../types';
+import { API_BASE, api, resolveMediaUrl } from '../../services/api';
+import { SupportChatAttachment, SupportConversation } from '../../types';
 import { useToast } from '../../components/Toast';
+import {
+  compressImageForChat,
+  formatSystemDividerDateTime,
+  formatSystemMessageDateTime,
+  shouldShowTimeDivider
+} from '../../utils/chatMedia';
 
 interface AdminSupportChatPageProps {
   onUnreadTotalChange?: (total: number) => void;
@@ -31,13 +39,20 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
   const [conversations, setConversations] = useState<SupportConversation[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [activeConvo, setActiveConvo] = useState<SupportConversation | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'resolved'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [replyText, setReplyText] = useState('');
+  const [pendingAttachments, setPendingAttachments] = useState<SupportChatAttachment[]>([]);
+  const [isUploadingMedia, setIsUploadingMedia] = useState(false);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [isLoadingList, setIsLoadingList] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [isMobileThreadOpen, setIsMobileThreadOpen] = useState(false);
   const streamRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const skipNextAutoScrollRef = useRef(false);
 
   const loadList = async () => {
     try {
@@ -57,8 +72,9 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
       setIsMobileThreadOpen(true);
     }
     try {
-      const convo = await api.getAdminSupportConversation(userId, false);
-      setActiveConvo(convo);
+      const page = await api.getAdminSupportConversationPage(userId, false, 30);
+      setActiveConvo(page.conversation);
+      setHasMore(page.hasMore);
       setConversations((prev) => {
         const next = prev.map((c) => (c.userId === userId ? { ...c, unreadByAdmin: 0 } : c));
         const nextTotal = next.reduce((sum, c) => sum + (c.unreadByAdmin || 0), 0);
@@ -70,12 +86,40 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
     }
   };
 
+  const handleLoadOlder = async () => {
+    if (!selectedUserId || isLoadingOlder || !hasMore || !activeConvo?.messages?.length) return;
+    const oldestId = activeConvo.messages[0].id;
+    const streamEl = streamRef.current;
+    const prevScrollHeight = streamEl ? streamEl.scrollHeight : 0;
+
+    setIsLoadingOlder(true);
+    try {
+      const page = await api.getAdminSupportConversationPage(selectedUserId, true, 30, oldestId);
+      skipNextAutoScrollRef.current = true;
+      setActiveConvo((prev) => {
+        if (!prev) return page.conversation;
+        const existingIds = new Set(prev.messages.map((m) => m.id));
+        const older = page.conversation.messages.filter((m) => !existingIds.has(m.id));
+        return { ...prev, messages: [...older, ...prev.messages] };
+      });
+      setHasMore(page.hasMore);
+      requestAnimationFrame(() => {
+        if (streamEl) {
+          streamEl.scrollTop = streamEl.scrollHeight - prevScrollHeight;
+        }
+      });
+    } catch (err: any) {
+      showToast(err?.message || 'Không thể tải thêm tin nhắn cũ', 'error');
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  };
+
   useEffect(() => {
     void loadList();
   }, []);
 
-  // Lắng nghe SSE realtime khi có tin nhắn mới hoặc trạng thái đã xem
-  // Dùng peek=1 để KHÔNG tự đánh dấu đã xem nếu Admin chưa click vào hội thoại/khung chat
+  // Lắng nghe SSE realtime (dùng peek=1 để KHÔNG tự đánh dấu đã xem nếu Admin chưa click vào xem)
   useEffect(() => {
     const es = new EventSource(`${API_BASE}/system/realtime-stream`);
     const handleUpdate = (ev: MessageEvent) => {
@@ -84,9 +128,20 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
         const payload = JSON.parse(ev.data || '{}');
         if (payload?.userId && selectedUserId && payload.userId === selectedUserId) {
           void api
-            .getAdminSupportConversation(selectedUserId, true)
-            .then((convo) => {
-              setActiveConvo(convo);
+            .getAdminSupportConversationPage(selectedUserId, true, 30)
+            .then((page) => {
+              setActiveConvo((prev) => {
+                if (!prev || prev.messages.length <= page.conversation.messages.length) {
+                  setHasMore(page.hasMore);
+                  return page.conversation;
+                }
+                const latestMap = new Map(page.conversation.messages.map((m) => [m.id, m]));
+                const keptOlder = prev.messages.filter((m) => !latestMap.has(m.id));
+                return {
+                  ...page.conversation,
+                  messages: [...keptOlder, ...page.conversation.messages]
+                };
+              });
             })
             .catch(() => {});
         }
@@ -100,6 +155,10 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
   }, [selectedUserId]);
 
   useEffect(() => {
+    if (skipNextAutoScrollRef.current) {
+      skipNextAutoScrollRef.current = false;
+      return;
+    }
     if (streamRef.current) {
       streamRef.current.scrollTop = streamRef.current.scrollHeight;
     }
@@ -125,14 +184,44 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
     [conversations]
   );
 
+  const handleSelectFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    setIsUploadingMedia(true);
+    try {
+      const uploaded: SupportChatAttachment[] = [];
+      for (const rawFile of files.slice(0, 4)) {
+        if (!rawFile.type.startsWith('image/') && !rawFile.type.startsWith('video/')) {
+          throw new Error('Chỉ hỗ trợ gửi hình ảnh hoặc video.');
+        }
+        if (rawFile.type.startsWith('video/') && rawFile.size > 25 * 1024 * 1024) {
+          throw new Error('Video tối đa 25MB để đảm bảo tốc độ tải.');
+        }
+        const prepared = rawFile.type.startsWith('image/')
+          ? await compressImageForChat(rawFile)
+          : rawFile;
+        const media = await api.uploadSupportChatMedia(prepared);
+        uploaded.push(media);
+      }
+      setPendingAttachments((prev) => [...prev, ...uploaded].slice(0, 5));
+    } catch (err: any) {
+      showToast(err?.message || 'Lỗi tải lên tệp đính kèm', 'error');
+    } finally {
+      setIsUploadingMedia(false);
+    }
+  };
+
   const handleReply = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!selectedUserId || !replyText.trim() || isSending) return;
+    if (!selectedUserId || (!replyText.trim() && pendingAttachments.length === 0) || isSending || isUploadingMedia) return;
     setIsSending(true);
     try {
-      const updated = await api.replyAdminSupportConversation(selectedUserId, replyText.trim());
+      const updated = await api.replyAdminSupportConversation(selectedUserId, replyText.trim(), pendingAttachments);
       setActiveConvo(updated);
       setReplyText('');
+      setPendingAttachments([]);
       void loadList();
     } catch (err: any) {
       showToast(err?.message || 'Lỗi gửi phản hồi', 'error');
@@ -328,6 +417,9 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <span
+                        className="notranslate"
+                        data-no-auto-translate="true"
+                        translate="no"
                         style={{
                           fontWeight: 600,
                           fontSize: '0.88rem',
@@ -354,14 +446,20 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                             {c.unreadByAdmin > 9 ? '9+' : c.unreadByAdmin}
                           </span>
                         )}
-                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                          {c.lastMessageAt
-                            ? new Date(c.lastMessageAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-                            : ''}
+                        <span
+                          className="notranslate"
+                          data-no-auto-translate="true"
+                          translate="no"
+                          style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}
+                        >
+                          {formatSystemMessageDateTime(c.lastMessageAt)}
                         </span>
                       </div>
                     </div>
                     <div
+                      className="notranslate"
+                      data-no-auto-translate="true"
+                      translate="no"
                       style={{
                         fontSize: '0.76rem',
                         color: 'var(--text-muted)',
@@ -374,6 +472,9 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <span
+                        className="notranslate"
+                        data-no-auto-translate="true"
+                        translate="no"
                         style={{
                           fontSize: '0.8rem',
                           color: c.unreadByAdmin > 0 ? 'var(--text-main)' : 'var(--text-muted)',
@@ -462,39 +563,45 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                     <span>Danh sách</span>
                   </button>
                   <div style={{ minWidth: 0 }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      fontWeight: 700,
-                      fontSize: '0.95rem',
-                      color: 'var(--text-main)'
-                    }}
-                  >
-                    <User size={15} style={{ color: 'var(--accent-gold)', flexShrink: 0 }} />
-                    <span>{activeConvo.userName || 'Khách tham quan'}</span>
-                  </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: 12,
-                      fontSize: '0.78rem',
-                      color: 'var(--text-muted)',
-                      marginTop: 2
-                    }}
-                  >
-                    {activeConvo.userEmail && (
+                    <div
+                      className="notranslate"
+                      data-no-auto-translate="true"
+                      translate="no"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        fontWeight: 700,
+                        fontSize: '0.95rem',
+                        color: 'var(--text-main)'
+                      }}
+                    >
+                      <User size={15} style={{ color: 'var(--accent-gold)', flexShrink: 0 }} />
+                      <span>{activeConvo.userName || 'Khách tham quan'}</span>
+                    </div>
+                    <div
+                      className="notranslate"
+                      data-no-auto-translate="true"
+                      translate="no"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 12,
+                        fontSize: '0.78rem',
+                        color: 'var(--text-muted)',
+                        marginTop: 2
+                      }}
+                    >
+                      {activeConvo.userEmail && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <Mail size={12} /> {activeConvo.userEmail}
+                        </span>
+                      )}
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <Mail size={12} /> {activeConvo.userEmail}
+                        <Clock size={12} /> Cập nhật {formatSystemMessageDateTime(activeConvo.lastMessageAt)}
                       </span>
-                    )}
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <Clock size={12} /> Cập nhật {new Date(activeConvo.lastMessageAt).toLocaleString('vi-VN')}
-                    </span>
-                  </div>
+                    </div>
                   </div>
                 </div>
                 <button
@@ -532,66 +639,205 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                   minWidth: 0
                 }}
               >
-                {activeConvo.messages.map((msg) => {
+                {hasMore && (
+                  <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 4 }}>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => void handleLoadOlder()}
+                      disabled={isLoadingOlder}
+                      style={{ padding: '4px 12px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    >
+                      {isLoadingOlder && <Loader2 size={12} className="spin" />}
+                      <span>Tải thêm tin nhắn cũ</span>
+                    </button>
+                  </div>
+                )}
+
+                {activeConvo.messages.map((msg, idx) => {
+                  const prevMsg = idx > 0 ? activeConvo.messages[idx - 1] : undefined;
+                  const showDivider = shouldShowTimeDivider(prevMsg?.createdAt, msg.createdAt);
                   const isAdmin = msg.senderRole === 'admin';
                   return (
-                    <div
-                      key={msg.id}
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: isAdmin ? 'flex-end' : 'flex-start',
-                        gap: 4,
-                        minWidth: 0
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: '0.73rem',
-                          color: 'var(--text-muted)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4
-                        }}
-                      >
-                        {isAdmin && <ShieldCheck size={12} style={{ color: 'var(--accent-gold)' }} />}
-                        {msg.senderName} •{' '}
-                        {new Date(msg.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
-                      </span>
+                    <React.Fragment key={msg.id}>
+                      {showDivider && (
+                        <div
+                          className="notranslate"
+                          data-no-auto-translate="true"
+                          translate="no"
+                          style={{ display: 'flex', justifyContent: 'center', margin: '8px 0 4px' }}
+                        >
+                          <span
+                            style={{
+                              fontSize: '0.72rem',
+                              color: 'var(--text-muted)',
+                              background: 'var(--bg-surface)',
+                              border: '1px solid var(--border-color)',
+                              borderRadius: 999,
+                              padding: '3px 12px'
+                            }}
+                          >
+                            {formatSystemDividerDateTime(msg.createdAt)}
+                          </span>
+                        </div>
+                      )}
+
                       <div
                         style={{
-                          maxWidth: '72%',
-                          padding: '10px 14px',
-                          borderRadius: 10,
-                          fontSize: '0.88rem',
-                          lineHeight: 1.5,
-                          whiteSpace: 'pre-wrap',
-                          wordBreak: 'break-word',
-                          background: isAdmin ? 'var(--accent-gold-light)' : 'var(--bg-surface)',
-                          border: isAdmin ? '1px solid var(--accent-gold-border)' : '1px solid var(--border-color)',
-                          color: 'var(--text-main)'
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: isAdmin ? 'flex-end' : 'flex-start',
+                          gap: 4,
+                          minWidth: 0
                         }}
                       >
-                        {msg.text}
-                      </div>
-                      {isAdmin && (
                         <span
+                          className="notranslate"
+                          data-no-auto-translate="true"
+                          translate="no"
                           style={{
-                            fontSize: '0.69rem',
+                            fontSize: '0.73rem',
                             color: 'var(--text-muted)',
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: 4
                           }}
                         >
-                          {msg.isRead ? <CheckCheck size={12} style={{ color: 'var(--accent-gold)' }} /> : <Check size={12} />}
-                          {msg.isRead ? 'Đã xem' : 'Đã gửi'}
+                          {isAdmin && <ShieldCheck size={12} style={{ color: 'var(--accent-gold)' }} />}
+                          {msg.senderName} • {formatSystemMessageDateTime(msg.createdAt)}
                         </span>
-                      )}
-                    </div>
+                        <div
+                          style={{
+                            maxWidth: '72%',
+                            padding: '10px 14px',
+                            borderRadius: 10,
+                            fontSize: '0.88rem',
+                            lineHeight: 1.5,
+                            whiteSpace: 'pre-wrap',
+                            wordBreak: 'break-word',
+                            background: isAdmin ? 'var(--accent-gold-light)' : 'var(--bg-surface)',
+                            border: isAdmin ? '1px solid var(--accent-gold-border)' : '1px solid var(--border-color)',
+                            color: 'var(--text-main)'
+                          }}
+                        >
+                          {msg.attachments && msg.attachments.length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: msg.text ? 6 : 0 }}>
+                              {msg.attachments.map((att, aIdx) => {
+                                const src = resolveMediaUrl(att.url);
+                                return att.type === 'video' ? (
+                                  <video
+                                    key={`${msg.id}-att-${aIdx}`}
+                                    src={src}
+                                    controls
+                                    preload="metadata"
+                                    playsInline
+                                    style={{ maxWidth: '100%', maxHeight: 240, borderRadius: 8, background: '#000' }}
+                                  />
+                                ) : (
+                                  <img
+                                    key={`${msg.id}-att-${aIdx}`}
+                                    src={src}
+                                    alt={att.name || 'Ảnh đính kèm'}
+                                    loading="lazy"
+                                    onClick={() => setPreviewImageUrl(src)}
+                                    style={{ maxWidth: '100%', maxHeight: 240, borderRadius: 8, objectFit: 'cover', cursor: 'zoom-in' }}
+                                  />
+                                );
+                              })}
+                            </div>
+                          )}
+                          {msg.text && (
+                            <div className="notranslate" data-no-auto-translate="true" translate="no">
+                              {msg.text}
+                            </div>
+                          )}
+                        </div>
+                        {isAdmin && (
+                          <span
+                            className="notranslate"
+                            data-no-auto-translate="true"
+                            translate="no"
+                            style={{
+                              fontSize: '0.69rem',
+                              color: 'var(--text-muted)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4
+                            }}
+                          >
+                            {msg.isRead ? <CheckCheck size={12} style={{ color: 'var(--accent-gold)' }} /> : <Check size={12} />}
+                            {msg.isRead ? 'Đã xem' : 'Đã gửi'}
+                          </span>
+                        )}
+                      </div>
+                    </React.Fragment>
                   );
                 })}
               </div>
+
+              {pendingAttachments.length > 0 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: 8,
+                    padding: '8px 16px 4px',
+                    background: 'var(--bg-card-header)',
+                    borderTop: '1px solid var(--border-color)',
+                    flexWrap: 'wrap'
+                  }}
+                >
+                  {pendingAttachments.map((att, idx) => (
+                    <div
+                      key={`${att.url}-${idx}`}
+                      style={{
+                        position: 'relative',
+                        width: 56,
+                        height: 56,
+                        borderRadius: 8,
+                        overflow: 'hidden',
+                        border: '1px solid var(--border-color)',
+                        background: 'var(--bg-subtle)'
+                      }}
+                    >
+                      {att.type === 'video' ? (
+                        <video
+                          src={resolveMediaUrl(att.url)}
+                          preload="metadata"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                      ) : (
+                        <img
+                          src={resolveMediaUrl(att.url)}
+                          alt=""
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPendingAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label="Xóa tệp đính kèm"
+                        style={{
+                          position: 'absolute',
+                          top: 2,
+                          right: 2,
+                          width: 18,
+                          height: 18,
+                          borderRadius: 999,
+                          border: 'none',
+                          background: 'rgba(0,0,0,0.72)',
+                          color: '#F9FAFB',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <X size={11} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <form
                 onSubmit={handleReply}
@@ -600,11 +846,41 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                   background: 'var(--bg-card-header)',
                   borderTop: '1px solid var(--border-color)',
                   display: 'flex',
-                  gap: 10,
+                  gap: 8,
                   alignItems: 'center',
                   minWidth: 0
                 }}
               >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,video/mp4,video/webm,video/quicktime"
+                  multiple
+                  style={{ display: 'none' }}
+                  onChange={handleSelectFiles}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploadingMedia || isSending}
+                  title="Đính kèm hình ảnh hoặc video"
+                  aria-label="Đính kèm hình ảnh hoặc video"
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 8,
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-subtle)',
+                    color: 'var(--text-muted)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    flexShrink: 0
+                  }}
+                >
+                  {isUploadingMedia ? <Loader2 size={15} className="spin" /> : <ImagePlus size={15} />}
+                </button>
                 <input
                   type="text"
                   placeholder="Nhập phản hồi gửi khách tham quan..."
@@ -630,7 +906,7 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                 />
                 <button
                   type="submit"
-                  disabled={!replyText.trim() || isSending}
+                  disabled={(!replyText.trim() && pendingAttachments.length === 0) || isSending || isUploadingMedia}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -643,8 +919,8 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                     color: 'var(--text-main)',
                     fontSize: '0.84rem',
                     fontWeight: 600,
-                    cursor: !replyText.trim() || isSending ? 'not-allowed' : 'pointer',
-                    opacity: !replyText.trim() || isSending ? 0.45 : 1,
+                    cursor: (!replyText.trim() && pendingAttachments.length === 0) || isSending || isUploadingMedia ? 'not-allowed' : 'pointer',
+                    opacity: (!replyText.trim() && pendingAttachments.length === 0) || isSending || isUploadingMedia ? 0.45 : 1,
                     transition: 'all 0.2s ease'
                   }}
                 >
@@ -656,6 +932,28 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
           )}
         </div>
       </div>
+
+      {previewImageUrl && (
+        <div
+          onClick={() => setPreviewImageUrl(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10050,
+            background: 'rgba(0,0,0,0.86)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20
+          }}
+        >
+          <img
+            src={previewImageUrl}
+            alt="Xem ảnh lớn"
+            style={{ maxWidth: '92vw', maxHeight: '88vh', borderRadius: 10, objectFit: 'contain' }}
+          />
+        </div>
+      )}
     </div>
   );
 };

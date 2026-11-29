@@ -1739,21 +1739,54 @@ export const api = {
   // =========================================================================
   // SUPPORT LIVE CHAT (KHÁCH ĐĂNG NHẬP <-> QUẢN LÝ BẢO TÀNG)
   // =========================================================================
-  async getMySupportChat(peek = false): Promise<SupportConversation> {
-    const query = peek ? `peek=1&_t=${Date.now()}` : `_t=${Date.now()}`;
-    const res = await fetch(`${API_BASE}/support-chat/my?${query}`, {
+  async uploadSupportChatMedia(file: File): Promise<{ url: string; type: 'image' | 'video'; name?: string; size?: number }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${API_BASE}/support-chat/upload`, {
+      method: 'POST',
+      headers: getAuthHeaders(false),
+      body: formData
+    });
+    const json = await safeJson(res, 'Không thể tải lên tệp đính kèm');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi tải lên tệp đính kèm');
+    return json.media;
+  },
+
+  async getMySupportChatPage(
+    peek = false,
+    limit = 30,
+    before?: string
+  ): Promise<{ conversation: SupportConversation; hasMore: boolean; totalMessages: number }> {
+    const params = new URLSearchParams();
+    if (peek) params.set('peek', '1');
+    params.set('limit', String(limit));
+    if (before) params.set('before', before);
+    params.set('_t', String(Date.now()));
+    const res = await fetch(`${API_BASE}/support-chat/my?${params.toString()}`, {
       headers: getAuthHeaders()
     });
     const json = await safeJson(res, 'Không thể tải hội thoại hỗ trợ');
     if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi tải hội thoại hỗ trợ');
-    return json.conversation;
+    return {
+      conversation: json.conversation,
+      hasMore: Boolean(json.hasMore),
+      totalMessages: Number(json.totalMessages || 0)
+    };
   },
 
-  async sendMySupportMessage(text: string): Promise<SupportConversation> {
+  async getMySupportChat(peek = false): Promise<SupportConversation> {
+    const page = await this.getMySupportChatPage(peek, 30);
+    return page.conversation;
+  },
+
+  async sendMySupportMessage(
+    text: string,
+    attachments: Array<{ url: string; type: 'image' | 'video'; name?: string; size?: number }> = []
+  ): Promise<SupportConversation> {
     const res = await fetch(`${API_BASE}/support-chat/my/messages`, {
       method: 'POST',
       headers: getAuthHeaders(true),
-      body: JSON.stringify({ text })
+      body: JSON.stringify({ text, attachments })
     });
     const json = await safeJson(res, 'Không thể gửi tin nhắn');
     if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi gửi tin nhắn');
@@ -1769,21 +1802,43 @@ export const api = {
     return { conversations: json.conversations || [], totalUnread: json.totalUnread || 0 };
   },
 
-  async getAdminSupportConversation(userId: string, peek = false): Promise<SupportConversation> {
-    const query = peek ? `peek=1&_t=${Date.now()}` : `_t=${Date.now()}`;
-    const res = await fetch(`${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}?${query}`, {
+  async getAdminSupportConversationPage(
+    userId: string,
+    peek = false,
+    limit = 30,
+    before?: string
+  ): Promise<{ conversation: SupportConversation; hasMore: boolean; totalMessages: number }> {
+    const params = new URLSearchParams();
+    if (peek) params.set('peek', '1');
+    params.set('limit', String(limit));
+    if (before) params.set('before', before);
+    params.set('_t', String(Date.now()));
+    const res = await fetch(`${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}?${params.toString()}`, {
       headers: getAuthHeaders()
     });
     const json = await safeJson(res, 'Không thể tải chi tiết hội thoại');
     if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi tải chi tiết hội thoại');
-    return json.conversation;
+    return {
+      conversation: json.conversation,
+      hasMore: Boolean(json.hasMore),
+      totalMessages: Number(json.totalMessages || 0)
+    };
   },
 
-  async replyAdminSupportConversation(userId: string, text: string): Promise<SupportConversation> {
+  async getAdminSupportConversation(userId: string, peek = false): Promise<SupportConversation> {
+    const page = await this.getAdminSupportConversationPage(userId, peek, 30);
+    return page.conversation;
+  },
+
+  async replyAdminSupportConversation(
+    userId: string,
+    text: string,
+    attachments: Array<{ url: string; type: 'image' | 'video'; name?: string; size?: number }> = []
+  ): Promise<SupportConversation> {
     const res = await fetch(`${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}/reply`, {
       method: 'POST',
       headers: getAuthHeaders(true),
-      body: JSON.stringify({ text })
+      body: JSON.stringify({ text, attachments })
     });
     const json = await safeJson(res, 'Không thể gửi phản hồi');
     if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi gửi phản hồi');

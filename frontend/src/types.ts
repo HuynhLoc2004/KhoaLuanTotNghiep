@@ -81,12 +81,20 @@ export interface TopicItem {
 
 export type AdminTab = 'rooms' | 'studio' | 'poc_stitching' | 'artifacts' | 'showcase' | 'homepage_cms' | 'guide' | 'languages' | 'users' | 'tickets' | 'support_chat' | 'analytics' | 'settings' | 'logs';
 
+export interface SupportChatAttachment {
+  url: string;
+  type: 'image' | 'video';
+  name?: string;
+  size?: number;
+}
+
 export interface SupportChatMessage {
   id: string;
   senderRole: 'visitor' | 'admin';
   senderId: string;
   senderName: string;
   text: string;
+  attachments?: SupportChatAttachment[];
   createdAt: string;
   isRead?: boolean;
   readAt?: string;

@@ -1,18 +1,135 @@
 import { Router, Response } from 'express';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
 import { authenticate, requireAdmin, AuthRequest } from './auth.js';
-import { SupportConversationModel } from '../models/SupportChat.js';
+import { ISupportChatAttachment, SupportConversationModel } from '../models/SupportChat.js';
 import { broadcastRealtimeEvent } from '../services/realtimeSync.js';
+import { uploadToCloudinary } from '../services/cloudinary.js';
 
 export const supportChatRouter = Router();
+
+const SUPPORT_UPLOAD_DIR = path.join(process.cwd(), 'public', 'uploads', 'support_chat');
+if (!fs.existsSync(SUPPORT_UPLOAD_DIR)) {
+  fs.mkdirSync(SUPPORT_UPLOAD_DIR, { recursive: true });
+}
+
+const supportUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, SUPPORT_UPLOAD_DIR),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase() || '.bin';
+      const safeBase = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32);
+      cb(null, `sc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}_${safeBase}${ext}`);
+    },
+  }),
+  limits: { fileSize: 25 * 1024 * 1024 }, // Tối đa 25MB/file để tối ưu lưu trữ & tốc độ tải
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Chỉ hỗ trợ gửi hình ảnh (JPEG, PNG, WebP) hoặc video (MP4, WebM, MOV).'));
+    }
+  },
+});
 
 function getUserIdFromReq(req: AuthRequest): string {
   const u: any = req.user;
   return String(u?.id || u?._id || '');
 }
 
+function sanitizeAttachments(raw: any): ISupportChatAttachment[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item) => item && typeof item.url === 'string' && item.url.trim())
+    .slice(0, 5)
+    .map((item) => ({
+      url: String(item.url).trim(),
+      type: item.type === 'video' ? ('video' as const) : ('image' as const),
+      name: item.name ? String(item.name).slice(0, 120) : undefined,
+      size: typeof item.size === 'number' ? item.size : undefined,
+    }));
+}
+
+function buildPreviewText(text: string, attachments: ISupportChatAttachment[]): string {
+  if (text) return text.slice(0, 140);
+  if (attachments.length === 0) return '';
+  const hasVideo = attachments.some((a) => a.type === 'video');
+  const hasImage = attachments.some((a) => a.type === 'image');
+  if (hasVideo && hasImage) return '[Hình ảnh & Video]';
+  if (hasVideo) return attachments.length > 1 ? `[${attachments.length} Video]` : '[Video]';
+  return attachments.length > 1 ? `[${attachments.length} Hình ảnh]` : '[Hình ảnh]';
+}
+
+function paginateMessages(messages: any[] = [], limitRaw: any, beforeIdRaw: any) {
+  const totalMessages = messages.length;
+  const parsedLimit = Number.parseInt(String(limitRaw || '30'), 10);
+  const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 30;
+  const beforeId = typeof beforeIdRaw === 'string' ? beforeIdRaw.trim() : '';
+
+  let endIndex = totalMessages;
+  if (beforeId) {
+    const idx = messages.findIndex((m) => String(m?.id) === beforeId);
+    if (idx !== -1) {
+      endIndex = idx;
+    }
+  }
+
+  const startIndex = Math.max(0, endIndex - limit);
+  const sliced = messages.slice(startIndex, endIndex);
+  return {
+    messages: sliced,
+    hasMore: startIndex > 0,
+    totalMessages,
+  };
+}
+
+/**
+ * POST /api/support-chat/upload
+ * Upload tối ưu hình ảnh hoặc video cho tin nhắn hỗ trợ (tối đa 25MB)
+ */
+supportChatRouter.post(
+  '/upload',
+  authenticate,
+  supportUpload.single('file'),
+  async (req: AuthRequest, res: Response) => {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Vui lòng chọn tệp hình ảnh hoặc video.' });
+    }
+    const localFilePath = req.file.path;
+    const mediaType: 'image' | 'video' = req.file.mimetype.startsWith('video/') ? 'video' : 'image';
+
+    try {
+      const result = await uploadToCloudinary(localFilePath, 'museum/support_chat');
+      try {
+        fs.unlinkSync(localFilePath);
+      } catch {}
+      return res.json({
+        success: true,
+        media: {
+          url: result.secure_url,
+          type: mediaType,
+          name: req.file.originalname,
+          size: result.bytes || req.file.size,
+        },
+      });
+    } catch {
+      return res.json({
+        success: true,
+        media: {
+          url: `/uploads/support_chat/${req.file.filename}`,
+          type: mediaType,
+          name: req.file.originalname,
+          size: req.file.size,
+        },
+      });
+    }
+  }
+);
+
 /**
  * GET /api/support-chat/my
- * Lấy lịch sử hội thoại của khách đã đăng nhập với Quản lý bảo tàng (và đánh dấu đã đọc phía khách)
+ * Lấy lịch sử hội thoại của khách đã đăng nhập (hỗ trợ phân trang ?limit=30&before=msgId & ?peek=1)
  */
 supportChatRouter.get('/my', authenticate, async (req: AuthRequest, res: Response) => {
   try {
@@ -29,8 +146,8 @@ supportChatRouter.get('/my', authenticate, async (req: AuthRequest, res: Respons
       const existing = await SupportConversationModel.findOne({ userId }).lean();
       const hasUnreadAdminMsgs = Boolean(
         existing &&
-        ((existing.unreadByUser || 0) > 0 ||
-          (existing.messages || []).some((m: any) => m.senderRole === 'admin' && !m.isRead))
+          ((existing.unreadByUser || 0) > 0 ||
+            (existing.messages || []).some((m: any) => m.senderRole === 'admin' && !m.isRead))
       );
       const now = new Date();
       convo = await SupportConversationModel.findOneAndUpdate(
@@ -57,17 +174,22 @@ supportChatRouter.get('/my', authenticate, async (req: AuthRequest, res: Respons
       }
     }
 
+    const baseConvo = convo || {
+      userId,
+      userName: (req.user as any)?.fullName || (req.user as any)?.username || 'Khách tham quan',
+      userEmail: (req.user as any)?.email || '',
+      status: 'open',
+      unreadByAdmin: 0,
+      unreadByUser: 0,
+      messages: [],
+    };
+
+    const paged = paginateMessages(baseConvo.messages || [], req.query.limit, req.query.before);
     return res.json({
       success: true,
-      conversation: convo || {
-        userId,
-        userName: (req.user as any)?.fullName || (req.user as any)?.username || 'Khách tham quan',
-        userEmail: (req.user as any)?.email || '',
-        status: 'open',
-        unreadByAdmin: 0,
-        unreadByUser: 0,
-        messages: [],
-      },
+      conversation: { ...baseConvo, messages: paged.messages },
+      hasMore: paged.hasMore,
+      totalMessages: paged.totalMessages,
     });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err?.message || 'Lỗi tải cuộc trò chuyện.' });
@@ -76,7 +198,7 @@ supportChatRouter.get('/my', authenticate, async (req: AuthRequest, res: Respons
 
 /**
  * POST /api/support-chat/my/messages
- * Khách đã đăng nhập gửi tin nhắn tới Quản lý bảo tàng
+ * Khách đã đăng nhập gửi tin nhắn (text và/hoặc hình ảnh/video) tới Quản lý bảo tàng
  */
 supportChatRouter.post('/my/messages', authenticate, async (req: AuthRequest, res: Response) => {
   try {
@@ -86,8 +208,9 @@ supportChatRouter.post('/my/messages', authenticate, async (req: AuthRequest, re
     }
 
     const text = String(req.body?.text || '').trim();
-    if (!text) {
-      return res.status(400).json({ success: false, message: 'Nội dung tin nhắn không được để trống.' });
+    const attachments = sanitizeAttachments(req.body?.attachments);
+    if (!text && attachments.length === 0) {
+      return res.status(400).json({ success: false, message: 'Nội dung tin nhắn hoặc tệp đính kèm không được để trống.' });
     }
     if (text.length > 2000) {
       return res.status(400).json({ success: false, message: 'Tin nhắn tối đa 2000 ký tự.' });
@@ -103,6 +226,7 @@ supportChatRouter.post('/my/messages', authenticate, async (req: AuthRequest, re
       senderId: userId,
       senderName,
       text,
+      attachments,
       createdAt: now,
       isRead: false,
     };
@@ -114,7 +238,7 @@ supportChatRouter.post('/my/messages', authenticate, async (req: AuthRequest, re
           userName: senderName,
           userEmail,
           status: 'open',
-          lastMessageText: text.slice(0, 140),
+          lastMessageText: buildPreviewText(text, attachments),
           lastMessageSender: 'visitor',
           lastMessageAt: now,
           unreadByUser: 0,
@@ -131,7 +255,14 @@ supportChatRouter.post('/my/messages', authenticate, async (req: AuthRequest, re
       lastMessageAt: now.toISOString(),
     });
 
-    return res.status(201).json({ success: true, message: msgItem, conversation: convo });
+    const paged = paginateMessages(convo?.messages || [], req.query.limit || 30, undefined);
+    return res.status(201).json({
+      success: true,
+      message: msgItem,
+      conversation: convo ? { ...convo, messages: paged.messages } : null,
+      hasMore: paged.hasMore,
+      totalMessages: paged.totalMessages,
+    });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err?.message || 'Lỗi gửi tin nhắn.' });
   }
@@ -139,11 +270,12 @@ supportChatRouter.post('/my/messages', authenticate, async (req: AuthRequest, re
 
 /**
  * GET /api/support-chat/admin/conversations
- * Admin lấy danh sách toàn bộ hội thoại hỗ trợ khách hàng
+ * Admin lấy danh sách hội thoại (tối ưu projection: không tải mảng messages để load danh sách tức thì)
  */
 supportChatRouter.get('/admin/conversations', authenticate, requireAdmin, async (_req: AuthRequest, res: Response) => {
   try {
     const conversations = await SupportConversationModel.find({})
+      .select('-messages')
       .sort({ lastMessageAt: -1 })
       .lean();
     const totalUnread = conversations.reduce((sum, c) => sum + (c.unreadByAdmin || 0), 0);
@@ -155,55 +287,61 @@ supportChatRouter.get('/admin/conversations', authenticate, requireAdmin, async 
 
 /**
  * GET /api/support-chat/admin/conversations/:userId
- * Admin mở xem chi tiết hội thoại và đánh dấu đã đọc
+ * Admin mở xem chi tiết hội thoại (hỗ trợ phân trang ?limit=30&before=msgId & ?peek=1)
  */
 supportChatRouter.get('/admin/conversations/:userId', authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const userId = String(req.params.userId || '');
     const isPeek = req.query.peek === '1' || req.query.peek === 'true';
 
+    let convo: any;
     if (isPeek) {
-      const convo = await SupportConversationModel.findOne({ userId }).lean();
+      convo = await SupportConversationModel.findOne({ userId }).lean();
       if (!convo) {
         return res.status(404).json({ success: false, message: 'Không tìm thấy cuộc trò chuyện.' });
       }
-      return res.json({ success: true, conversation: convo });
-    }
-
-    const existing = await SupportConversationModel.findOne({ userId }).lean();
-    if (!existing) {
-      return res.status(404).json({ success: false, message: 'Không tìm thấy cuộc trò chuyện.' });
-    }
-
-    const hasUnreadVisitorMsgs = Boolean(
-      (existing.unreadByAdmin || 0) > 0 ||
-        (existing.messages || []).some((m: any) => m.senderRole === 'visitor' && !m.isRead)
-    );
-    const now = new Date();
-    const convo = await SupportConversationModel.findOneAndUpdate(
-      { userId },
-      {
-        $set: {
-          unreadByAdmin: 0,
-          'messages.$[m].isRead': true,
-          'messages.$[m].readAt': now,
-        },
-      },
-      {
-        arrayFilters: [{ 'm.senderRole': 'visitor', 'm.isRead': { $ne: true } }],
-        returnDocument: 'after',
+    } else {
+      const existing = await SupportConversationModel.findOne({ userId }).lean();
+      if (!existing) {
+        return res.status(404).json({ success: false, message: 'Không tìm thấy cuộc trò chuyện.' });
       }
-    ).lean();
 
-    if (hasUnreadVisitorMsgs) {
-      broadcastRealtimeEvent('support_chat_updated', {
-        userId,
-        readReceipt: true,
-        readerRole: 'admin',
-      });
+      const hasUnreadVisitorMsgs = Boolean(
+        (existing.unreadByAdmin || 0) > 0 ||
+          (existing.messages || []).some((m: any) => m.senderRole === 'visitor' && !m.isRead)
+      );
+      const now = new Date();
+      convo = await SupportConversationModel.findOneAndUpdate(
+        { userId },
+        {
+          $set: {
+            unreadByAdmin: 0,
+            'messages.$[m].isRead': true,
+            'messages.$[m].readAt': now,
+          },
+        },
+        {
+          arrayFilters: [{ 'm.senderRole': 'visitor', 'm.isRead': { $ne: true } }],
+          returnDocument: 'after',
+        }
+      ).lean();
+
+      if (hasUnreadVisitorMsgs) {
+        broadcastRealtimeEvent('support_chat_updated', {
+          userId,
+          readReceipt: true,
+          readerRole: 'admin',
+        });
+      }
     }
 
-    return res.json({ success: true, conversation: convo });
+    const paged = paginateMessages(convo?.messages || [], req.query.limit, req.query.before);
+    return res.json({
+      success: true,
+      conversation: { ...convo, messages: paged.messages },
+      hasMore: paged.hasMore,
+      totalMessages: paged.totalMessages,
+    });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err?.message || 'Lỗi tải hội thoại.' });
   }
@@ -211,14 +349,15 @@ supportChatRouter.get('/admin/conversations/:userId', authenticate, requireAdmin
 
 /**
  * POST /api/support-chat/admin/conversations/:userId/reply
- * Admin phản hồi tin nhắn của khách hàng
+ * Admin phản hồi tin nhắn (text và/hoặc hình ảnh/video) của khách hàng
  */
 supportChatRouter.post('/admin/conversations/:userId/reply', authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const userId = String(req.params.userId || '');
     const text = String(req.body?.text || '').trim();
-    if (!text) {
-      return res.status(400).json({ success: false, message: 'Nội dung phản hồi không được để trống.' });
+    const attachments = sanitizeAttachments(req.body?.attachments);
+    if (!text && attachments.length === 0) {
+      return res.status(400).json({ success: false, message: 'Nội dung phản hồi hoặc tệp đính kèm không được để trống.' });
     }
 
     const u: any = req.user;
@@ -231,6 +370,7 @@ supportChatRouter.post('/admin/conversations/:userId/reply', authenticate, requi
       senderId: adminId,
       senderName: adminName,
       text,
+      attachments,
       createdAt: now,
       isRead: false,
     };
@@ -240,7 +380,7 @@ supportChatRouter.post('/admin/conversations/:userId/reply', authenticate, requi
       {
         $set: {
           status: 'open',
-          lastMessageText: text.slice(0, 140),
+          lastMessageText: buildPreviewText(text, attachments),
           lastMessageSender: 'admin',
           lastMessageAt: now,
           unreadByAdmin: 0,
@@ -266,7 +406,14 @@ supportChatRouter.post('/admin/conversations/:userId/reply', authenticate, requi
       lastMessageAt: now.toISOString(),
     });
 
-    return res.status(201).json({ success: true, message: msgItem, conversation: convo });
+    const paged = paginateMessages(convo.messages || [], req.query.limit || 30, undefined);
+    return res.status(201).json({
+      success: true,
+      message: msgItem,
+      conversation: { ...convo, messages: paged.messages },
+      hasMore: paged.hasMore,
+      totalMessages: paged.totalMessages,
+    });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err?.message || 'Lỗi gửi phản hồi.' });
   }
@@ -290,8 +437,14 @@ supportChatRouter.patch('/admin/conversations/:userId/status', authenticate, req
       return res.status(404).json({ success: false, message: 'Không tìm thấy cuộc trò chuyện.' });
     }
     broadcastRealtimeEvent('support_chat_updated', { userId, status });
-    return res.json({ success: true, conversation: convo });
+    const paged = paginateMessages(convo.messages || [], 30, undefined);
+    return res.json({
+      success: true,
+      conversation: { ...convo, messages: paged.messages },
+      hasMore: paged.hasMore,
+      totalMessages: paged.totalMessages,
+    });
   } catch (err: any) {
-    return res.status(500).json({ success: false, message: err?.message || 'Lỗi cập nhật trạng thái.' });
+    return res.status(500).json({ success: false, message: err?.message || 'Không thể đổi trạng thái.' });
   }
 });
