@@ -15,7 +15,10 @@ import {
   Check,
   CheckCheck,
   ImagePlus,
-  X
+  X,
+  Trash2,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { API_BASE, api, resolveMediaUrl } from '../../services/api';
 import { SupportChatAttachment, SupportConversation } from '../../types';
@@ -49,6 +52,9 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
   const [isLoadingList, setIsLoadingList] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [isMobileThreadOpen, setIsMobileThreadOpen] = useState(false);
+  const [showHiddenMessages, setShowHiddenMessages] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [busyMsgId, setBusyMsgId] = useState<string | null>(null);
   const streamRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const skipNextAutoScrollRef = useRef(false);
@@ -185,6 +191,16 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
     [conversations]
   );
 
+  const hiddenCount = useMemo(
+    () => (activeConvo?.messages || []).filter((m) => m.hiddenByAdmin).length,
+    [activeConvo?.messages]
+  );
+
+  const visibleMessages = useMemo(
+    () => (activeConvo?.messages || []).filter((m) => showHiddenMessages || !m.hiddenByAdmin),
+    [activeConvo?.messages, showHiddenMessages]
+  );
+
   const handleSelectFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
@@ -246,6 +262,34 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
       );
     } catch (err: any) {
       showToast(err?.message || 'Không thể đổi trạng thái', 'error');
+    }
+  };
+
+  const handleDeleteMessage = async (messageId: string) => {
+    if (!selectedUserId || busyMsgId) return;
+    setBusyMsgId(messageId);
+    try {
+      const updated = await api.deleteAdminSupportMessage(selectedUserId, messageId);
+      setActiveConvo(updated);
+      setConfirmDeleteId(null);
+      void loadList();
+    } catch (err: any) {
+      showToast(err?.message || 'Không thể xóa tin nhắn', 'error');
+    } finally {
+      setBusyMsgId(null);
+    }
+  };
+
+  const handleToggleHideMessage = async (messageId: string, hidden: boolean) => {
+    if (!selectedUserId || busyMsgId) return;
+    setBusyMsgId(messageId);
+    try {
+      const updated = await api.toggleHideAdminSupportMessage(selectedUserId, messageId, hidden);
+      setActiveConvo(updated);
+    } catch (err: any) {
+      showToast(err?.message || 'Không thể cập nhật trạng thái ẩn tin nhắn', 'error');
+    } finally {
+      setBusyMsgId(null);
     }
   };
 
@@ -495,14 +539,27 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                     <ArrowLeft size={14} />
                     <span>Danh sách</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleToggleStatus}
-                    className="admin-support-status-btn"
-                  >
-                    {activeConvo.status === 'resolved' ? <RotateCcw size={14} /> : <CheckCircle2 size={14} />}
-                    <span>{activeConvo.status === 'resolved' ? 'Mở lại hội thoại' : 'Đánh dấu đã xử lý'}</span>
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    {hiddenCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowHiddenMessages((v) => !v)}
+                        className="admin-support-status-btn"
+                        title={showHiddenMessages ? 'Thu gọn các tin nhắn đã ẩn' : 'Xem các tin nhắn đã ẩn'}
+                      >
+                        {showHiddenMessages ? <EyeOff size={13} /> : <Eye size={13} />}
+                        <span>{showHiddenMessages ? `Thu gọn (${hiddenCount})` : `Tin đã ẩn (${hiddenCount})`}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleToggleStatus}
+                      className="admin-support-status-btn"
+                    >
+                      {activeConvo.status === 'resolved' ? <RotateCcw size={14} /> : <CheckCircle2 size={14} />}
+                      <span>{activeConvo.status === 'resolved' ? 'Mở lại hội thoại' : 'Đánh dấu đã xử lý'}</span>
+                    </button>
+                  </div>
                 </div>
                 <div className="admin-support-thread-meta" style={{ order: -1 }}>
                   <div style={{ minWidth: 0, flex: 1 }}>
@@ -587,8 +644,8 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                   </div>
                 )}
 
-                {activeConvo.messages.map((msg, idx) => {
-                  const prevMsg = idx > 0 ? activeConvo.messages[idx - 1] : undefined;
+                {visibleMessages.map((msg, idx) => {
+                  const prevMsg = idx > 0 ? visibleMessages[idx - 1] : undefined;
                   const showDivider = shouldShowTimeDivider(prevMsg?.createdAt, msg.createdAt);
                   const isAdmin = msg.senderRole === 'admin';
                   return (
@@ -621,7 +678,8 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                           flexDirection: 'column',
                           alignItems: isAdmin ? 'flex-end' : 'flex-start',
                           gap: 4,
-                          minWidth: 0
+                          minWidth: 0,
+                          opacity: msg.hiddenByAdmin ? 0.62 : 1
                         }}
                       >
                         <span
@@ -716,23 +774,108 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                             </div>
                           )}
                         </div>
-                        {isAdmin && (
-                          <span
-                            className="notranslate"
-                            data-no-auto-translate="true"
-                            translate="no"
+                        <div
+                          className="notranslate"
+                          data-no-auto-translate="true"
+                          translate="no"
+                          style={{
+                            fontSize: '0.69rem',
+                            color: 'var(--text-muted)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            flexWrap: 'wrap'
+                          }}
+                        >
+                          {isAdmin && (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              {msg.isRead ? <CheckCheck size={12} style={{ color: 'var(--accent-gold)' }} /> : <Check size={12} />}
+                              {msg.isRead ? 'Đã xem' : 'Đã gửi'}
+                            </span>
+                          )}
+                          {msg.hiddenByAdmin && (
+                            <span style={{ fontSize: '0.66rem', padding: '0 5px', borderRadius: 4, border: '1px solid var(--border-color)' }}>
+                              Đã ẩn
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleHideMessage(msg.id, !msg.hiddenByAdmin)}
+                            disabled={busyMsgId === msg.id}
+                            title={msg.hiddenByAdmin ? 'Hiện lại tin nhắn này' : 'Ẩn tin nhắn này'}
                             style={{
-                              fontSize: '0.69rem',
+                              border: 'none',
+                              background: 'transparent',
                               color: 'var(--text-muted)',
+                              padding: 2,
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: 4
+                              gap: 3,
+                              cursor: 'pointer',
+                              fontSize: '0.68rem',
+                              opacity: 0.78
                             }}
                           >
-                            {msg.isRead ? <CheckCheck size={12} style={{ color: 'var(--accent-gold)' }} /> : <Check size={12} />}
-                            {msg.isRead ? 'Đã xem' : 'Đã gửi'}
-                          </span>
-                        )}
+                            {msg.hiddenByAdmin ? <Eye size={11} /> : <EyeOff size={11} />}
+                            <span>{msg.hiddenByAdmin ? 'Hiện' : 'Ẩn'}</span>
+                          </button>
+                          {confirmDeleteId === msg.id ? (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteMessage(msg.id)}
+                                disabled={busyMsgId === msg.id}
+                                style={{
+                                  border: '1px solid var(--border-color)',
+                                  background: 'var(--primary-light)',
+                                  color: 'var(--text-main)',
+                                  borderRadius: 4,
+                                  padding: '1px 6px',
+                                  fontSize: '0.66rem',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                {busyMsgId === msg.id ? 'Đang xóa...' : 'Xóa'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                style={{
+                                  border: '1px solid var(--border-color)',
+                                  background: 'transparent',
+                                  color: 'var(--text-muted)',
+                                  borderRadius: 4,
+                                  padding: '1px 6px',
+                                  fontSize: '0.66rem',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                Hủy
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(msg.id)}
+                              title="Xóa vĩnh viễn tin nhắn này"
+                              style={{
+                                border: 'none',
+                                background: 'transparent',
+                                color: 'var(--text-muted)',
+                                padding: 2,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 3,
+                                cursor: 'pointer',
+                                fontSize: '0.68rem',
+                                opacity: 0.78
+                              }}
+                            >
+                              <Trash2 size={11} />
+                              <span>Xóa</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </React.Fragment>
                   );

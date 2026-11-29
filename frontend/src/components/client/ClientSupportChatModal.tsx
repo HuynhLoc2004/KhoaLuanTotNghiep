@@ -10,7 +10,8 @@ import {
   CheckCircle2,
   UserCheck,
   AlertCircle,
-  ImagePlus
+  ImagePlus,
+  Trash2
 } from 'lucide-react';
 import { API_BASE, api, resolveMediaUrl } from '../../services/api';
 import { AuthUser, SupportChatAttachment, SupportConversation } from '../../types';
@@ -47,6 +48,8 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const streamRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -198,6 +201,21 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
       setErrorMsg(err?.message || 'Không thể gửi tin nhắn.');
     } finally {
       setIsSending(false);
+    }
+  };
+
+  const handleDeleteMessage = async (messageId: string) => {
+    if (deletingId) return;
+    setDeletingId(messageId);
+    setErrorMsg(null);
+    try {
+      const updated = await api.deleteMySupportMessage(messageId);
+      setConversation(updated);
+      setConfirmDeleteId(null);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Không thể xóa tin nhắn.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -427,12 +445,68 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
                               </div>
                             )}
                           </div>
-                          <span className="ai-time-label" data-no-auto-translate="true" translate="no">
-                            {timeDateStr}
+                          <span className="ai-time-label" data-no-auto-translate="true" translate="no" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span>{timeDateStr}</span>
                             {isVisitor && (
-                              <span style={{ marginLeft: 6, opacity: 0.85 }}>
+                              <span style={{ opacity: 0.85 }}>
                                 • {msg.isRead ? 'Đã xem' : 'Đã gửi'}
                               </span>
+                            )}
+                            {isVisitor && (
+                              confirmDeleteId === msg.id ? (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteMessage(msg.id)}
+                                    disabled={deletingId === msg.id}
+                                    style={{
+                                      border: '1px solid rgba(255,255,255,0.18)',
+                                      background: 'rgba(158,47,35,0.35)',
+                                      color: '#F9FAFB',
+                                      borderRadius: 4,
+                                      padding: '1px 6px',
+                                      fontSize: '0.66rem',
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    {deletingId === msg.id ? 'Đang xóa...' : 'Xóa'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                    style={{
+                                      border: '1px solid rgba(255,255,255,0.12)',
+                                      background: 'transparent',
+                                      color: '#9CA3AF',
+                                      borderRadius: 4,
+                                      padding: '1px 6px',
+                                      fontSize: '0.66rem',
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    Hủy
+                                  </button>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(msg.id)}
+                                  title="Xóa tin nhắn này"
+                                  aria-label="Xóa tin nhắn"
+                                  style={{
+                                    border: 'none',
+                                    background: 'transparent',
+                                    color: '#9CA3AF',
+                                    padding: 2,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    cursor: 'pointer',
+                                    opacity: 0.7
+                                  }}
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                              )
                             )}
                           </span>
                         </div>

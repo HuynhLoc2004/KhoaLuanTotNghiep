@@ -98,6 +98,7 @@ export interface SupportChatMessage {
   createdAt: string;
   isRead?: boolean;
   readAt?: string;
+  hiddenByAdmin?: boolean;
 }
 
 export interface SupportConversation {

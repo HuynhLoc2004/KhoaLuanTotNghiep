@@ -17,6 +17,7 @@ export interface ISupportChatMessage {
   createdAt: Date;
   isRead?: boolean;
   readAt?: Date;
+  hiddenByAdmin?: boolean;
 }
 
 export interface ISupportConversation extends Document {
@@ -55,6 +56,7 @@ const SupportChatMessageSchema = new Schema<ISupportChatMessage>(
     createdAt: { type: Date, default: Date.now },
     isRead: { type: Boolean, default: false },
     readAt: { type: Date },
+    hiddenByAdmin: { type: Boolean, default: false },
   },
   { _id: false }
 );

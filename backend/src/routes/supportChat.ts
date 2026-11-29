@@ -458,3 +458,137 @@ supportChatRouter.patch('/admin/conversations/:userId/status', authenticate, req
     return res.status(500).json({ success: false, message: err?.message || 'Không thể đổi trạng thái.' });
   }
 });
+
+/**
+ * DELETE /api/support-chat/my/messages/:messageId
+ * Khách tham quan xóa tin nhắn của chính mình
+ */
+supportChatRouter.delete('/my/messages/:messageId', authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = getUserIdFromReq(req);
+    const messageId = String(req.params.messageId || '');
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập.' });
+    }
+
+    const convo = await SupportConversationModel.findOne({ userId });
+    if (!convo) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy cuộc trò chuyện.' });
+    }
+
+    const target = convo.messages.find((m) => m.id === messageId);
+    if (!target) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy tin nhắn.' });
+    }
+    if (target.senderRole !== 'visitor') {
+      return res.status(403).json({ success: false, message: 'Bạn chỉ có thể xóa tin nhắn của chính mình.' });
+    }
+
+    convo.messages = convo.messages.filter((m) => m.id !== messageId);
+    const last = convo.messages[convo.messages.length - 1];
+    convo.lastMessageText = last ? buildPreviewText(last.text || '', last.attachments || []) : '';
+    convo.lastMessageSender = last ? last.senderRole : 'visitor';
+    convo.lastMessageAt = last ? last.createdAt : convo.updatedAt || new Date();
+    if (!target.isRead && convo.unreadByAdmin > 0) {
+      convo.unreadByAdmin = Math.max(0, convo.unreadByAdmin - 1);
+    }
+    await convo.save();
+
+    broadcastRealtimeEvent('support_chat_updated', {
+      userId,
+      readReceipt: true,
+      deletedMessageId: messageId,
+    });
+
+    const plain = convo.toObject();
+    const paged = paginateMessages(plain.messages || [], req.query.limit || 30, undefined);
+    return res.json({
+      success: true,
+      conversation: { ...plain, messages: paged.messages },
+      hasMore: paged.hasMore,
+      totalMessages: paged.totalMessages,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err?.message || 'Lỗi xóa tin nhắn.' });
+  }
+});
+
+/**
+ * DELETE /api/support-chat/admin/conversations/:userId/messages/:messageId
+ * Admin xóa một tin nhắn trong hội thoại
+ */
+supportChatRouter.delete('/admin/conversations/:userId/messages/:messageId', authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = String(req.params.userId || '');
+    const messageId = String(req.params.messageId || '');
+
+    const convo = await SupportConversationModel.findOne({ userId });
+    if (!convo) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy cuộc trò chuyện.' });
+    }
+
+    const target = convo.messages.find((m) => m.id === messageId);
+    if (!target) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy tin nhắn.' });
+    }
+
+    convo.messages = convo.messages.filter((m) => m.id !== messageId);
+    const last = convo.messages[convo.messages.length - 1];
+    convo.lastMessageText = last ? buildPreviewText(last.text || '', last.attachments || []) : '';
+    convo.lastMessageSender = last ? last.senderRole : 'visitor';
+    convo.lastMessageAt = last ? last.createdAt : convo.updatedAt || new Date();
+    if (!target.isRead && target.senderRole === 'admin' && convo.unreadByUser > 0) {
+      convo.unreadByUser = Math.max(0, convo.unreadByUser - 1);
+    }
+    await convo.save();
+
+    broadcastRealtimeEvent('support_chat_updated', {
+      userId,
+      readReceipt: true,
+      deletedMessageId: messageId,
+    });
+
+    const plain = convo.toObject();
+    const paged = paginateMessages(plain.messages || [], req.query.limit || 30, undefined);
+    return res.json({
+      success: true,
+      conversation: { ...plain, messages: paged.messages },
+      hasMore: paged.hasMore,
+      totalMessages: paged.totalMessages,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err?.message || 'Lỗi xóa tin nhắn.' });
+  }
+});
+
+/**
+ * PATCH /api/support-chat/admin/conversations/:userId/messages/:messageId/hide
+ * Admin ẩn hoặc hiện lại một tin nhắn ở phía quản trị (không ảnh hưởng phía khách)
+ */
+supportChatRouter.patch('/admin/conversations/:userId/messages/:messageId/hide', authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = String(req.params.userId || '');
+    const messageId = String(req.params.messageId || '');
+    const hidden = Boolean(req.body?.hidden);
+
+    const convo = await SupportConversationModel.findOneAndUpdate(
+      { userId },
+      { $set: { 'messages.$[m].hiddenByAdmin': hidden } },
+      { arrayFilters: [{ 'm.id': messageId }], returnDocument: 'after' }
+    ).lean();
+
+    if (!convo) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy cuộc trò chuyện.' });
+    }
+
+    const paged = paginateMessages(convo.messages || [], req.query.limit || 30, undefined);
+    return res.json({
+      success: true,
+      conversation: { ...convo, messages: paged.messages },
+      hasMore: paged.hasMore,
+      totalMessages: paged.totalMessages,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err?.message || 'Không thể ẩn/hiện tin nhắn.' });
+  }
+});

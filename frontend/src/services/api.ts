@@ -1854,6 +1854,47 @@ export const api = {
     const json = await safeJson(res, 'Không thể cập nhật trạng thái hội thoại');
     if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi cập nhật trạng thái');
     return json.conversation;
+  },
+
+  async deleteMySupportMessage(messageId: string): Promise<SupportConversation> {
+    const res = await fetch(`${API_BASE}/support-chat/my/messages/${encodeURIComponent(messageId)}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    const json = await safeJson(res, 'Không thể xóa tin nhắn');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi xóa tin nhắn');
+    return json.conversation;
+  },
+
+  async deleteAdminSupportMessage(userId: string, messageId: string): Promise<SupportConversation> {
+    const res = await fetch(
+      `${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}/messages/${encodeURIComponent(messageId)}`,
+      {
+        method: 'DELETE',
+        headers: getAuthHeaders()
+      }
+    );
+    const json = await safeJson(res, 'Không thể xóa tin nhắn');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi xóa tin nhắn');
+    return json.conversation;
+  },
+
+  async toggleHideAdminSupportMessage(
+    userId: string,
+    messageId: string,
+    hidden: boolean
+  ): Promise<SupportConversation> {
+    const res = await fetch(
+      `${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}/messages/${encodeURIComponent(messageId)}/hide`,
+      {
+        method: 'PATCH',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({ hidden })
+      }
+    );
+    const json = await safeJson(res, 'Không thể ẩn/hiện tin nhắn');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi cập nhật hiển thị tin nhắn');
+    return json.conversation;
   }
 };
 
