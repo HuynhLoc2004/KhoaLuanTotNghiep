@@ -440,42 +440,74 @@ DỮ LIỆU THỰC TẾ TỪ CƠ SỞ DỮ LIỆU BẢO TÀNG:
 ${contextText}
 `.trim();
 
+          const primaryModel = aiSettings.modelName || 'gemini-3.6-flash';
+          const fallbackChain = Array.from(
+            new Set([
+              primaryModel,
+              'gemini-3.6-flash',
+              'gemini-3.5-flash-lite',
+              'gemini-2.5-flash-lite',
+              'gemini-2.5-flash',
+            ])
+          );
+
           contents.push({
             role: 'user',
             parts: [{ text: userMessage }]
           });
 
-          const response = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              systemInstruction: {
-                parts: [{ text: systemInstructionText }]
-              },
-              contents,
-              generationConfig: {
-                temperature: Math.max(temperature, 0.55),
-                maxOutputTokens: aiSettings.maxTokens || 1024
-              }
-            }),
-            signal: AbortSignal.timeout(12000) // Timeout 12 giây chống treo
+          const requestBody = JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: systemInstructionText }]
+            },
+            contents,
+            generationConfig: {
+              temperature: Math.max(temperature, 0.55),
+              maxOutputTokens: aiSettings.maxTokens || 1024
+            }
           });
 
-          if (response.ok) {
-            const data: any = await response.json();
-            const rawReply = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-            reply = rawReply
-              .replace(/\*\*(.*?)\*\*/g, '$1')
-              .replace(/^\s*\*\s+/gm, '• ')
-              .trim();
-            if (reply) {
-              usedGemini = true;
-            } else {
-              console.warn('[Gemini Warning] Phản hồi 200 OK nhưng nội dung text rỗng:', JSON.stringify(data).slice(0, 300));
+          for (const candidateModel of fallbackChain) {
+            if (reply) break;
+            const candidateEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${candidateModel}:generateContent?key=${apiKey}`;
+
+            for (let attempt = 0; attempt < 2; attempt++) {
+              const response = await fetch(candidateEndpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: requestBody,
+                signal: AbortSignal.timeout(12000)
+              });
+
+              if (response.ok) {
+                const data: any = await response.json();
+                const rawReply = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                reply = rawReply
+                  .replace(/\*\*(.*?)\*\*/g, '$1')
+                  .replace(/^\s*\*\s+/gm, '• ')
+                  .trim();
+                if (reply) {
+                  usedGemini = true;
+                  if (candidateModel !== primaryModel) {
+                    console.info(`[Gemini Fallback Success] ${primaryModel} -> ${candidateModel}`);
+                  }
+                  break;
+                } else {
+                  console.warn('[Gemini Warning] Phản hồi 200 OK nhưng nội dung text rỗng:', JSON.stringify(data).slice(0, 300));
+                  break;
+                }
+              }
+
+              const errBody = await response.text();
+              console.warn(`[Gemini API Error ${response.status}] model=${candidateModel} (attempt ${attempt + 1}):`, errBody);
+
+              // Retry 1 lần với backoff ngắn nếu gặp 503 (quá tải tạm thời) hoặc 429 (giới hạn tần suất), sau đó chuyển model dự phòng
+              if ((response.status === 503 || response.status === 429) && attempt === 0) {
+                await new Promise((r) => setTimeout(r, 700));
+                continue;
+              }
+              break;
             }
-          } else {
-            const errBody = await response.text();
-            console.warn(`[Gemini API Error ${response.status}] model=${modelName}:`, errBody);
           }
         } catch (fetchErr: any) {
           console.warn('[Gemini Call Failed]:', fetchErr.message);
