@@ -9743,8 +9743,8 @@ select, select.form-control {
 .admin-support-shell {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  height: calc(100vh - 116px);
+  gap: 16px;
+  height: 100%;
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -9780,7 +9780,7 @@ select, select.form-control {
 
 @media (max-width: 900px) {
   .admin-support-shell {
-    height: calc(100dvh - 84px);
+    height: 100%;
     gap: 10px;
   }
 

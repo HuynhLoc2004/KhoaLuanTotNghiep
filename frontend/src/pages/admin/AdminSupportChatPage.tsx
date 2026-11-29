@@ -248,44 +248,17 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
   };
 
   return (
-    <div className={`admin-support-shell ${isMobileThreadOpen ? 'is-mobile-thread' : ''}`}>
+    <div className={`admin-content admin-support-shell ${isMobileThreadOpen ? 'is-mobile-thread' : ''}`}>
       {/* Header stats */}
-      <div
-        className="admin-support-page-header"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '12px',
-          minWidth: 0
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-          <div
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 8,
-              background: 'var(--accent-gold-light)',
-              border: '1px solid var(--accent-gold-border)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--accent-gold)',
-              flexShrink: 0
-            }}
-          >
-            <MessageSquare size={18} />
-          </div>
-          <div style={{ minWidth: 0 }}>
-            <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 700, color: 'var(--heading-color, var(--text-main))' }}>
-              Hộp thư Hỗ trợ Khách hàng
-            </h2>
-            <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-              {conversations.length} hội thoại • {totalUnread > 9 ? '9+' : totalUnread} tin nhắn chưa đọc
-            </p>
-          </div>
+      <div className="admin-support-page-header">
+        <div>
+          <h1 className="admin-logs-title">
+            <MessageSquare size={18} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+            <span>Hộp thư Hỗ trợ Khách hàng</span>
+          </h1>
+          <p className="admin-logs-subtitle">
+            {conversations.length} hội thoại • {totalUnread > 9 ? '9+' : totalUnread} tin nhắn chưa đọc
+          </p>
         </div>
       </div>
 
