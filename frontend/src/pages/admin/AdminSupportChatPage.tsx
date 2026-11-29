@@ -5,7 +5,6 @@ import {
   Search,
   CheckCircle2,
   RotateCcw,
-  RefreshCw,
   User,
   Mail,
   Clock,
@@ -279,7 +278,7 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
             <MessageSquare size={18} />
           </div>
           <div style={{ minWidth: 0 }}>
-            <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: 'var(--heading-color, var(--text-main))' }}>
+            <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 700, color: 'var(--heading-color, var(--text-main))' }}>
               Hộp thư Hỗ trợ Khách hàng
             </h2>
             <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
@@ -287,14 +286,6 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={() => void loadList()}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0, padding: '6px 12px', fontSize: '0.82rem' }}
-        >
-          <RefreshCw size={14} /> Làm mới
-        </button>
       </div>
 
       {/* 2-pane Inbox (Desktop) / Master-Detail (Mobile) */}
@@ -539,20 +530,8 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
             </div>
           ) : (
             <>
-              <div
-                style={{
-                  padding: '12px 16px',
-                  background: 'var(--bg-card-header)',
-                  borderBottom: '1px solid var(--border-color)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                  minWidth: 0
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <div className="admin-support-thread-header">
+                <div className="admin-support-thread-meta">
                   <button
                     type="button"
                     className="admin-support-mobile-back"
@@ -562,7 +541,7 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                     <ArrowLeft size={14} />
                     <span>Danh sách</span>
                   </button>
-                  <div style={{ minWidth: 0 }}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
                     <div
                       className="notranslate"
                       data-no-auto-translate="true"
@@ -570,14 +549,19 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                       style={{
                         display: 'flex',
                         alignItems: 'center',
-                        gap: 8,
+                        gap: 6,
                         fontWeight: 700,
-                        fontSize: '0.95rem',
-                        color: 'var(--text-main)'
+                        fontSize: '0.94rem',
+                        color: 'var(--text-main)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap'
                       }}
                     >
                       <User size={15} style={{ color: 'var(--accent-gold)', flexShrink: 0 }} />
-                      <span>{activeConvo.userName || 'Khách tham quan'}</span>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {activeConvo.userName || 'Khách tham quan'}
+                      </span>
                     </div>
                     <div
                       className="notranslate"
@@ -587,34 +571,27 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                         display: 'flex',
                         alignItems: 'center',
                         flexWrap: 'wrap',
-                        gap: 12,
-                        fontSize: '0.78rem',
+                        gap: '4px 10px',
+                        fontSize: '0.76rem',
                         color: 'var(--text-muted)',
                         marginTop: 2
                       }}
                     >
                       {activeConvo.userEmail && (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <Mail size={12} /> {activeConvo.userEmail}
+                          <Mail size={11} /> {activeConvo.userEmail}
                         </span>
                       )}
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <Clock size={12} /> Cập nhật {formatSystemMessageDateTime(activeConvo.lastMessageAt)}
+                        <Clock size={11} /> {formatSystemMessageDateTime(activeConvo.lastMessageAt)}
                       </span>
                     </div>
                   </div>
                 </div>
                 <button
                   type="button"
-                  className="btn-secondary"
                   onClick={handleToggleStatus}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontSize: '0.82rem',
-                    flexShrink: 0
-                  }}
+                  className="admin-support-status-btn"
                 >
                   {activeConvo.status === 'resolved' ? <RotateCcw size={14} /> : <CheckCircle2 size={14} />}
                   <span>{activeConvo.status === 'resolved' ? 'Mở lại hội thoại' : 'Đánh dấu đã xử lý'}</span>
@@ -906,26 +883,12 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                 />
                 <button
                   type="submit"
+                  className="admin-support-send-btn"
                   disabled={(!replyText.trim() && pendingAttachments.length === 0) || isSending || isUploadingMedia}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    flexShrink: 0,
-                    padding: '9px 16px',
-                    borderRadius: 8,
-                    border: '1px solid var(--accent-gold-border)',
-                    background: 'var(--accent-gold-light)',
-                    color: 'var(--text-main)',
-                    fontSize: '0.84rem',
-                    fontWeight: 600,
-                    cursor: (!replyText.trim() && pendingAttachments.length === 0) || isSending || isUploadingMedia ? 'not-allowed' : 'pointer',
-                    opacity: (!replyText.trim() && pendingAttachments.length === 0) || isSending || isUploadingMedia ? 0.45 : 1,
-                    transition: 'all 0.2s ease'
-                  }}
+                  aria-label="Gửi phản hồi"
                 >
-                  {isSending ? <Loader2 size={15} className="spin" /> : <Send size={15} style={{ color: 'var(--accent-gold)' }} />}
-                  <span>Gửi phản hồi</span>
+                  {isSending ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
+                  <span className="admin-support-send-label">Gửi</span>
                 </button>
               </form>
             </>
