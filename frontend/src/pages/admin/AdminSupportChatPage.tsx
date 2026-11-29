@@ -158,10 +158,12 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
       skipNextAutoScrollRef.current = false;
       return;
     }
-    if (streamRef.current) {
-      streamRef.current.scrollTop = streamRef.current.scrollHeight;
-    }
-  }, [activeConvo?.messages?.length]);
+    requestAnimationFrame(() => {
+      if (streamRef.current) {
+        streamRef.current.scrollTop = streamRef.current.scrollHeight;
+      }
+    });
+  }, [activeConvo?.messages?.length, activeConvo?.userId, isMobileThreadOpen]);
 
   const filteredConversations = useMemo(() => {
     return conversations.filter((c) => {
@@ -687,6 +689,11 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                                     src={src}
                                     alt={att.name || 'Ảnh đính kèm'}
                                     loading="lazy"
+                                    onLoad={() => {
+                                      if (!skipNextAutoScrollRef.current && streamRef.current) {
+                                        streamRef.current.scrollTop = streamRef.current.scrollHeight;
+                                      }
+                                    }}
                                     onClick={() => setPreviewImageUrl(src)}
                                     style={{
                                       display: 'block',

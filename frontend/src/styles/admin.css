@@ -9778,10 +9778,26 @@ select, select.form-control {
   display: none;
 }
 
+@keyframes adminSupportFadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (max-width: 900px) {
-  .admin-support-shell {
+  .admin-content.admin-support-shell {
     height: 100%;
+    padding: 10px 10px 10px !important;
     gap: 10px;
+  }
+
+  .admin-support-grid.is-mobile-thread .admin-support-thread-pane {
+    animation: adminSupportFadeSlideIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .admin-support-shell.is-mobile-thread .admin-support-page-header {
@@ -9921,5 +9937,11 @@ select, select.form-control {
 
   .admin-support-send-label {
     display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .admin-content.admin-support-shell {
+    padding: 8px 8px 8px !important;
   }
 }

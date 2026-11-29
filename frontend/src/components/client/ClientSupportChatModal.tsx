@@ -146,9 +146,11 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
       skipNextAutoScrollRef.current = false;
       return;
     }
-    if (streamRef.current) {
-      streamRef.current.scrollTop = streamRef.current.scrollHeight;
-    }
+    requestAnimationFrame(() => {
+      if (streamRef.current) {
+        streamRef.current.scrollTop = streamRef.current.scrollHeight;
+      }
+    });
   }, [conversation?.messages?.length, isOpen]);
 
   const handleSelectFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -394,6 +396,11 @@ export const ClientSupportChatModal: React.FC<ClientSupportChatModalProps> = ({
                                       src={src}
                                       alt={att.name || 'Ảnh đính kèm'}
                                       loading="lazy"
+                                      onLoad={() => {
+                                        if (!skipNextAutoScrollRef.current && streamRef.current) {
+                                          streamRef.current.scrollTop = streamRef.current.scrollHeight;
+                                        }
+                                      }}
                                       onClick={() => setPreviewImageUrl(src)}
                                       style={{
                                         display: 'block',
