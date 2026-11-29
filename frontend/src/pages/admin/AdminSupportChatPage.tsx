@@ -248,9 +248,10 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
   };
 
   return (
-    <div className="admin-support-shell">
+    <div className={`admin-support-shell ${isMobileThreadOpen ? 'is-mobile-thread' : ''}`}>
       {/* Header stats */}
       <div
+        className="admin-support-page-header"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -291,18 +292,7 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
       {/* 2-pane Inbox (Desktop) / Master-Detail (Mobile) */}
       <div className={`admin-support-grid ${isMobileThreadOpen ? 'is-mobile-thread' : ''}`}>
         {/* Left pane: Conversation List */}
-        <div
-          className="admin-support-list-pane"
-          style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-color)',
-            borderRadius: 10,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            minWidth: 0
-          }}
-        >
+        <div className="admin-support-list-pane">
           <div
             style={{
               padding: '12px',
@@ -499,18 +489,7 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
         </div>
 
         {/* Right pane: Active Thread */}
-        <div
-          className="admin-support-thread-pane"
-          style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-color)',
-            borderRadius: 10,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            minWidth: 0
-          }}
-        >
+        <div className="admin-support-thread-pane">
           {!activeConvo ? (
             <div
               style={{
@@ -531,7 +510,7 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
           ) : (
             <>
               <div className="admin-support-thread-header">
-                <div className="admin-support-thread-meta">
+                <div className="admin-support-thread-topbar">
                   <button
                     type="button"
                     className="admin-support-mobile-back"
@@ -541,6 +520,16 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                     <ArrowLeft size={14} />
                     <span>Danh sách</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleStatus}
+                    className="admin-support-status-btn"
+                  >
+                    {activeConvo.status === 'resolved' ? <RotateCcw size={14} /> : <CheckCircle2 size={14} />}
+                    <span>{activeConvo.status === 'resolved' ? 'Mở lại hội thoại' : 'Đánh dấu đã xử lý'}</span>
+                  </button>
+                </div>
+                <div className="admin-support-thread-meta" style={{ order: -1 }}>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div
                       className="notranslate"
@@ -588,14 +577,6 @@ export const AdminSupportChatPage: React.FC<AdminSupportChatPageProps> = ({
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleToggleStatus}
-                  className="admin-support-status-btn"
-                >
-                  {activeConvo.status === 'resolved' ? <RotateCcw size={14} /> : <CheckCircle2 size={14} />}
-                  <span>{activeConvo.status === 'resolved' ? 'Mở lại hội thoại' : 'Đánh dấu đã xử lý'}</span>
-                </button>
               </div>
 
               <div
