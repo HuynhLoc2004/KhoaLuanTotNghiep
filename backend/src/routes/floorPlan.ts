@@ -171,9 +171,10 @@ floorPlanRouter.get('/', async (req: Request, res: Response) => {
 
     if (floorPlan) {
       const origNodeCount = floorPlan.nodes?.length || 0;
+      const origEdgeCount = floorPlan.edges?.length || 0;
       ensureCompleteMuseumTopology(floorPlan);
-      // Tự động nâng cấp CSDL nếu bản đồ trước đó thiếu 4 điểm Cổng/Sảnh/Sân vườn
-      if (origNodeCount < 22 && (floorPlan as any)._id) {
+      // Tự động nâng cấp CSDL nếu bản đồ thiếu hub/phòng chuẩn (vd: node_mo_co) hoặc cạnh liên kết mới
+      if (((floorPlan.nodes?.length || 0) > origNodeCount || (floorPlan.edges?.length || 0) > origEdgeCount) && (floorPlan as any)._id) {
         FloorPlanMapModel.updateOne(
           { _id: (floorPlan as any)._id },
           { nodes: floorPlan.nodes, edges: floorPlan.edges }
@@ -519,6 +520,8 @@ floorPlanRouter.put('/:id/node-mapping', async (req: Request, res: Response) => 
       return res.status(404).json({ success: false, message: 'Không tìm thấy sơ đồ mặt bằng' });
     }
 
+    ensureCompleteMuseumTopology(targetMap);
+
     const targetNode = targetMap.nodes.find((n) => n.id === nodeId);
     if (!targetNode) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy vị trí phòng trên sơ đồ' });
@@ -591,6 +594,8 @@ floorPlanRouter.put('/:id/batch-mapping', async (req: Request, res: Response) =>
     if (!targetMap) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy sơ đồ mặt bằng' });
     }
+
+    ensureCompleteMuseumTopology(targetMap);
 
     const allRooms = await RoomModel.find().lean();
     const roomMap = new Map<string, any>();
