@@ -546,14 +546,14 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
                                   padding: '8px 12px',
                                   marginBottom: 8,
                                   borderRadius: 8,
-                                  background: 'rgba(239, 68, 68, 0.12)',
-                                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                                  color: '#FCA5A5',
+                                  background: 'rgba(217, 83, 79, 0.12)',
+                                  border: '1px solid rgba(217, 83, 79, 0.3)',
+                                  color: '#D9534F',
                                   fontSize: '0.78rem',
                                   fontWeight: 500
                                 }}
                               >
-                                <AlertCircle size={15} style={{ color: '#F87171', flexShrink: 0 }} />
+                                <AlertCircle size={15} style={{ color: '#D9534F', flexShrink: 0 }} />
                                 <span>
                                   Ngày <strong>{visitDate}</strong> bảo tàng tạm đóng cửa ({dateCheck.note}). Vui lòng chọn ngày khác để đặt vé.
                                 </span>
@@ -627,7 +627,7 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
                             <div className="client-ticket-actions-group">
                               <div className="client-ticket-price">
                                 {type.price <= 0 ? (
-                                  <span style={{ color: '#10B981' }}>Miễn phí</span>
+                                  <span style={{ color: '#4CAF50' }}>Miễn phí</span>
                                 ) : (
                                   formatVND(type.price)
                                 )}
@@ -638,9 +638,9 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
                                   style={{
                                     padding: '6px 12px',
                                     borderRadius: 999,
-                                    background: 'rgba(16, 185, 129, 0.12)',
-                                    border: '1px solid rgba(16, 185, 129, 0.3)',
-                                    color: '#34D399',
+                                    background: 'rgba(76, 175, 80, 0.12)',
+                                    border: '1px solid rgba(76, 175, 80, 0.3)',
+                                    color: '#4CAF50',
                                     fontSize: '0.76rem',
                                     fontWeight: 600,
                                     whiteSpace: 'nowrap',
@@ -688,7 +688,7 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
                         <span>Thông tin người nhận vé</span>
                       </div>
                       {user ? (
-                        <span style={{ fontSize: '0.74rem', color: '#10B981', display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <span style={{ fontSize: '0.74rem', color: '#4CAF50', display: 'flex', alignItems: 'center', gap: 4 }}>
                           <CheckCircle size={13} /> Đã liên kết tài khoản
                         </span>
                       ) : (
@@ -1098,14 +1098,14 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
                         height: 56,
                         borderRadius: '50%',
                         background: 'rgba(34, 197, 94, 0.12)',
-                        border: '1px solid #22C55E',
+                        border: '1px solid #4CAF50',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         margin: '0 auto 12px'
                       }}
                     >
-                      <CheckCircle size={32} style={{ color: '#22C55E' }} />
+                      <CheckCircle size={32} style={{ color: '#4CAF50' }} />
                     </div>
 
                     <h3 style={{ fontSize: '1.15rem', color: '#F8FAFC', fontWeight: 600, margin: '0 0 6px 0' }}>

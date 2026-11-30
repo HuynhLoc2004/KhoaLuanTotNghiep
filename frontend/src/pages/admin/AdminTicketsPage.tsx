@@ -506,7 +506,7 @@ export const AdminTicketsPage: React.FC = () => {
     let dotColor = '#64748B';
     let text = 'Chờ xử lý';
     if (status === 'paid') {
-      dotColor = '#22C55E';
+      dotColor = '#4CAF50';
       text = 'Chưa sử dụng';
     } else if (status === 'used') {
       dotColor = '#64748B';
@@ -537,7 +537,7 @@ export const AdminTicketsPage: React.FC = () => {
     let dotColor = '#EAB308';
     let text = 'Chờ thanh toán';
     if (status === 'paid') {
-      dotColor = '#22C55E';
+      dotColor = '#4CAF50';
       text = 'Đã thanh toán';
     } else if (status === 'expired') {
       dotColor = '#64748B';
@@ -1079,7 +1079,7 @@ export const AdminTicketsPage: React.FC = () => {
                                 width: 6,
                                 height: 6,
                                 borderRadius: '50%',
-                                background: t.isActive ? '#22C55E' : '#64748B',
+                                background: t.isActive ? '#4CAF50' : '#64748B',
                                 display: 'inline-block'
                               }}
                             />
@@ -1240,7 +1240,7 @@ export const AdminTicketsPage: React.FC = () => {
                         <td style={{ padding: '10px 14px' }}>
                           {(() => {
                             const slotStatus = getSlotRealtimeStatus(s, systemNow, branding.guideOpeningDays, branding.guideOpenDaysOfWeek, branding.guideClosedDates, timeSlots);
-                            const dotColor = slotStatus.isOpen ? '#22C55E' : slotStatus.reason === 'disabled' ? '#64748B' : '#F87171';
+                            const dotColor = slotStatus.isOpen ? '#4CAF50' : slotStatus.reason === 'disabled' ? '#64748B' : '#D9534F';
                             return (
                               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
                                 <span
@@ -1527,7 +1527,7 @@ export const AdminTicketsPage: React.FC = () => {
                         <td style={{ padding: '11px 16px', fontSize: 12 }}>
                           <div style={{ color: 'var(--text-main)' }}>{formatDateTime(o.createdAt)}</div>
                           {o.paidAt && (
-                            <div style={{ color: '#22C55E', fontSize: 11 }}>
+                            <div style={{ color: '#4CAF50', fontSize: 11 }}>
                               Đã thanh toán: {formatDateTime(o.paidAt)}
                             </div>
                           )}
@@ -1853,11 +1853,11 @@ export const AdminTicketsPage: React.FC = () => {
                       style={{
                         fontSize: 12,
                         fontWeight: 600,
-                        color: Number(editingType.price) === 0 ? '#34D399' : 'var(--text-main, #E2E8F0)',
-                        background: Number(editingType.price) === 0 ? 'rgba(16, 185, 129, 0.1)' : 'var(--bg-subtle, rgba(255, 255, 255, 0.06))',
+                        color: Number(editingType.price) === 0 ? '#4CAF50' : 'var(--text-main, #E2E8F0)',
+                        background: Number(editingType.price) === 0 ? 'rgba(76, 175, 80, 0.1)' : 'var(--bg-subtle, rgba(255, 255, 255, 0.06))',
                         padding: '2px 8px',
                         borderRadius: 6,
-                        border: Number(editingType.price) === 0 ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid var(--border-color, rgba(255, 255, 255, 0.12))'
+                        border: Number(editingType.price) === 0 ? '1px solid rgba(76, 175, 80, 0.25)' : '1px solid var(--border-color, rgba(255, 255, 255, 0.12))'
                       }}
                     >
                       {Number(editingType.price) === 0 ? 'Miễn phí (0 đ)' : `= ${(Number(editingType.price) || 0).toLocaleString('vi-VN')} đ`}
@@ -2413,12 +2413,12 @@ export const AdminTicketsPage: React.FC = () => {
 
         .admin-ticket-input.is-error {
           border-color: #EF4444;
-          box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16);
+          box-shadow: 0 0 0 2px rgba(217, 83, 79, 0.16);
         }
 
         .admin-ticket-error-text {
           font-size: 0.75rem;
-          color: #F87171;
+          color: #D9534F;
           display: block;
           margin-top: 4px;
           font-weight: 500;
@@ -2478,7 +2478,7 @@ export const AdminTicketsPage: React.FC = () => {
         }
 
         .admin-ticket-toggle.active {
-          background: #10B981;
+          background: #4CAF50;
         }
 
         .admin-ticket-toggle-knob {

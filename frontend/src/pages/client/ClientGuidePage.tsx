@@ -326,12 +326,12 @@ export const ClientGuidePage: React.FC<ClientGuidePageProps> = ({
                                 fontWeight: 600,
                                 padding: '2px 8px',
                                 borderRadius: 999,
-                                background: openNow ? 'rgba(16, 185, 129, 0.14)' : 'rgba(239, 68, 68, 0.14)',
-                                border: openNow ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(239, 68, 68, 0.35)',
-                                color: openNow ? '#34D399' : '#F87171'
+                                background: openNow ? 'rgba(76, 175, 80, 0.14)' : 'rgba(217, 83, 79, 0.14)',
+                                border: openNow ? '1px solid rgba(76, 175, 80, 0.35)' : '1px solid rgba(217, 83, 79, 0.35)',
+                                color: openNow ? '#4CAF50' : '#D9534F'
                               }}
                             >
-                              <span style={{ width: 6, height: 6, borderRadius: '50%', background: openNow ? '#34D399' : '#F87171' }} />
+                              <span style={{ width: 6, height: 6, borderRadius: '50%', background: openNow ? '#4CAF50' : '#D9534F' }} />
                               {formatDateTimeVN(systemNow)}: {openNow ? 'Đang mở cửa' : 'Đang đóng cửa'}
                             </span>
                           );
@@ -360,7 +360,7 @@ export const ClientGuidePage: React.FC<ClientGuidePageProps> = ({
                                     fontSize: '0.7rem',
                                     fontWeight: 600,
                                     marginTop: 4,
-                                    color: slotStatus.isOpen ? '#34D399' : '#94A3B8'
+                                    color: slotStatus.isOpen ? '#4CAF50' : '#94A3B8'
                                   }}
                                 >
                                   ● {slotStatus.label}

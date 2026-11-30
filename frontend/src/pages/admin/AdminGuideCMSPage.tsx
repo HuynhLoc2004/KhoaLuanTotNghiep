@@ -1196,9 +1196,9 @@ export const AdminGuideCMSPage: React.FC = () => {
                           fontSize: 12,
                           fontWeight: 600,
                           cursor: 'pointer',
-                          border: isOpenDay ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid var(--border-color)',
-                          background: isOpenDay ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-card)',
-                          color: isOpenDay ? '#34D399' : 'var(--text-muted)',
+                          border: isOpenDay ? '1px solid rgba(76, 175, 80, 0.45)' : '1px solid var(--border-color)',
+                          background: isOpenDay ? 'rgba(76, 175, 80, 0.14)' : 'var(--bg-card)',
+                          color: isOpenDay ? '#4CAF50' : 'var(--text-muted)',
                           transition: 'all 0.15s ease'
                         }}
                         title={isOpenDay ? `${opt.full}: Đang mở cửa (bấm để đặt ngày nghỉ)` : `${opt.full}: Ngày nghỉ (bấm để mở cửa)`}
@@ -1284,9 +1284,9 @@ export const AdminGuideCMSPage: React.FC = () => {
                         padding: '4px 10px',
                         borderRadius: 999,
                         fontSize: 12,
-                        background: 'rgba(239, 68, 68, 0.1)',
-                        border: '1px solid rgba(239, 68, 68, 0.25)',
-                        color: '#FCA5A5'
+                        background: 'rgba(217, 83, 79, 0.1)',
+                        border: '1px solid rgba(217, 83, 79, 0.25)',
+                        color: '#D9534F'
                       }}
                     >
                       <strong>{hItem.date}</strong>
@@ -1299,7 +1299,7 @@ export const AdminGuideCMSPage: React.FC = () => {
                             guideClosedDates: (prev.guideClosedDates || []).filter((x) => x.date !== hItem.date)
                           }))
                         }
-                        style={{ background: 'none', border: 'none', color: '#FCA5A5', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
+                        style={{ background: 'none', border: 'none', color: '#D9534F', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
                         title="Xóa ngày nghỉ"
                       >
                         <X size={13} />
@@ -1328,12 +1328,12 @@ export const AdminGuideCMSPage: React.FC = () => {
                         fontWeight: 600,
                         padding: '3px 10px',
                         borderRadius: 999,
-                        background: openNow ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-                        border: openNow ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)',
-                        color: openNow ? '#34D399' : '#F87171'
+                        background: openNow ? 'rgba(76, 175, 80, 0.12)' : 'rgba(217, 83, 79, 0.12)',
+                        border: openNow ? '1px solid rgba(76, 175, 80, 0.3)' : '1px solid rgba(217, 83, 79, 0.3)',
+                        color: openNow ? '#4CAF50' : '#D9534F'
                       }}
                     >
-                      <span style={{ width: 6, height: 6, borderRadius: '50%', background: openNow ? '#34D399' : '#F87171' }} />
+                      <span style={{ width: 6, height: 6, borderRadius: '50%', background: openNow ? '#4CAF50' : '#D9534F' }} />
                       {formatDateTimeVN(systemNow)}: {openNow ? 'Đang mở cửa' : 'Đang đóng cửa'}
                     </span>
                   );
@@ -1372,7 +1372,7 @@ export const AdminGuideCMSPage: React.FC = () => {
                               gap: 6,
                               fontSize: 12,
                               fontWeight: 600,
-                              color: slotStatus.isOpen ? '#34D399' : slotStatus.reason === 'disabled' ? 'var(--text-muted)' : '#F87171'
+                              color: slotStatus.isOpen ? '#4CAF50' : slotStatus.reason === 'disabled' ? 'var(--text-muted)' : '#D9534F'
                             }}
                           >
                             <span
@@ -1380,7 +1380,7 @@ export const AdminGuideCMSPage: React.FC = () => {
                                 width: 6,
                                 height: 6,
                                 borderRadius: '50%',
-                                background: slotStatus.isOpen ? '#34D399' : slotStatus.reason === 'disabled' ? '#64748B' : '#F87171'
+                                background: slotStatus.isOpen ? '#4CAF50' : slotStatus.reason === 'disabled' ? '#64748B' : '#D9534F'
                               }}
                             />
                             {slotStatus.label}
@@ -1516,7 +1516,7 @@ export const AdminGuideCMSPage: React.FC = () => {
                         <label style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                           Giá vé (VNĐ, nhập 0 nếu miễn phí)
                         </label>
-                        <span style={{ fontSize: 11.5, fontWeight: 600, color: Number(tt.price) <= 0 ? '#34D399' : 'var(--text-main)' }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 600, color: Number(tt.price) <= 0 ? '#4CAF50' : 'var(--text-main)' }}>
                           {Number(tt.price) <= 0 ? 'Miễn phí' : `${new Intl.NumberFormat('vi-VN').format(Number(tt.price) || 0)} ₫`}
                         </span>
                       </div>
