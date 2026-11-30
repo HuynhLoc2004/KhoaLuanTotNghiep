@@ -263,6 +263,13 @@ authRouter.post('/send-otp', async (req: Request, res: Response) => {
         });
       }
     } else {
+      const isProtectedAdmin = isAdmin || user.role === 'admin';
+      if (user.isActive === false && !isProtectedAdmin) {
+        return res.status(403).json({
+          success: false,
+          message: 'Tài khoản của bạn đang bị tạm khóa bởi quản trị viên. Không thể nhận mã OTP cho đến khi được mở khóa.'
+        });
+      }
       if (isAdmin && user.role !== 'admin') {
         user.role = 'admin';
         user.permissions = ['*'];
@@ -506,6 +513,13 @@ authRouter.post('/verify-otp', async (req: Request, res: Response) => {
       user?.role === 'admin' ||
       pgUser?.role_id === 'role-superadmin' ||
       pgUser?.role_name === 'Quản Trị Viên Tối Cao';
+
+    if ((user?.isActive === false || pgUser?.is_active === false) && !isSuperAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Tài khoản của bạn đang bị tạm khóa bởi quản trị viên, không thể đăng nhập.'
+      });
+    }
 
     const effectiveRole = isSuperAdmin ? 'admin' : (user?.role || 'client');
     const effectivePermissions = isSuperAdmin
