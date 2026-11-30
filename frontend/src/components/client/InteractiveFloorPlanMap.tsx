@@ -305,6 +305,7 @@ export const AUTHENTIC_HERITAGE_ROOMS_MAP: Record<string, { x: number; y: number
   'node_p_01': { x: 33.9, y: 66.1, width: 17.1, height: 8.7, num: 1, name: 'Thời Nguyên thủy', period: 'Thời kỳ tiền sử & sơ sử' },
   'node_p_02': { x: 24.8, y: 66.1, width: 9.0, height: 8.7, num: 2, name: 'Thời dựng nước và giữ nước', period: 'Hùng Vương - An Dương Vương' },
   'node_p_03': { x: 24.8, y: 56.1, width: 9.0, height: 10.0, num: 3, name: 'Thời Ngô - Đinh - Tiền Lê', period: 'Thế kỷ X - Độc lập tự chủ' },
+  'node_mo_co': { x: 17.7, y: 56.1, width: 7.1, height: 9.4, num: 19, name: 'Xác ướp Xóm Cải (Mộ cổ Sài Gòn)', period: 'Thế kỷ XIX - Di tích khảo cổ học Sài Gòn' },
   'node_p_04': { x: 24.8, y: 47.4, width: 9.0, height: 8.7, num: 4, name: 'Thời Lý', period: 'Thế kỷ XI - XIII: Văn minh Đại Việt' },
   'node_p_05': { x: 33.9, y: 47.4, width: 18.1, height: 8.7, num: 5, name: 'Thời Trần - Hồ', period: 'Thế kỷ XIII - XV: Ba lần đại thắng Nguyên Mông' },
   'node_p_06': { x: 33.9, y: 15.5, width: 7.1, height: 27.4, num: 6, name: 'Văn hóa Champa', period: 'Thế kỷ II - XVII: Di sản văn hóa Chămpa' },
@@ -344,7 +345,8 @@ export const AUTHENTIC_HERITAGE_ROOMS_LIST = [
   { num: 15, id: 'node_p_15', code: 'P-15', nameVi: 'Cổ vật tàu đắm biển Đông', nameEn: 'Shipwrecked ceramics in Vietnam waters', period: 'Di vật từ những con tàu đắm ngoài khơi' },
   { num: 16, id: 'node_p_16', code: 'P-16', nameVi: 'Sưu tập Vương Hồng Sển', nameEn: 'Vuong Hong Sen collection', period: 'Đồ cổ, gốm sứ độc bản của học giả' },
   { num: 17, id: 'node_p_17', code: 'P-17', nameVi: 'Dân tộc phía Nam Việt Nam', nameEn: 'Minority cultures from Southern provinces', period: 'Bản sắc văn hóa các dân tộc phương Nam' },
-  { num: 18, id: 'node_p_18', code: 'P-18', nameVi: 'Tượng Phật giáo Châu Á', nameEn: 'Buddhist statues of Asian countries', period: 'Nghệ thuật Phật giáo các quốc gia Châu Á' }
+  { num: 18, id: 'node_p_18', code: 'P-18', nameVi: 'Tượng Phật giáo Châu Á', nameEn: 'Buddhist statues of Asian countries', period: 'Nghệ thuật Phật giáo các quốc gia Châu Á' },
+  { num: 19, id: 'node_mo_co', code: 'MO-CO', nameVi: 'Xác ướp Xóm Cải (Mộ cổ Sài Gòn)', nameEn: 'The mummy of Xom Cai (Ancient Saigon Tomb)', period: 'Thế kỷ XIX - Di tích khảo cổ học Sài Gòn' }
 ];
 
 export const AUTHENTIC_TOUR_FLOW_ARROWS = [
@@ -354,6 +356,8 @@ export const AUTHENTIC_TOUR_FLOW_ARROWS = [
   { x1: 33.9, y1: 70.4, x2: 32.2, y2: 70.4 },
   // Phòng 2 -> Phòng 3
   { x1: 29.3, y1: 66.1, x2: 29.3, y2: 64.0 },
+  // Phòng 3 -> Xác ướp Xóm Cải (Mộ cổ Sài Gòn)
+  { x1: 24.8, y1: 60.8, x2: 22.8, y2: 60.8 },
   // Phòng 3 -> Phòng 4
   { x1: 29.3, y1: 56.1, x2: 29.3, y2: 54.0 },
   // Phòng 4 -> Phòng 5

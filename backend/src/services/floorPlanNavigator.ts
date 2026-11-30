@@ -124,6 +124,19 @@ export const STANDARD_MUSEUM_HUBS: IFloorPlanNode[] = [
     height: 18.0,
     isEntrance: false,
     colorTag: '#10B981'
+  },
+  {
+    id: 'node_mo_co',
+    code: 'MO-CO',
+    name: 'Xác ướp Xóm Cải (Mộ cổ Sài Gòn)',
+    period: 'Thế kỷ XIX - Di tích khảo cổ học Sài Gòn',
+    category: 'Khảo cổ học - Mộ cổ',
+    x: 17.7,
+    y: 56.1,
+    width: 7.1,
+    height: 9.4,
+    isEntrance: false,
+    colorTag: '#D4A86A'
   }
 ];
 
@@ -209,6 +222,7 @@ export function ensureCompleteMuseumTopology(map: IFloorPlanMap | any): {
     // Vòng quanh các gian trưng bày:
     [1, 2, 'Sang Phòng 2 (Thời dựng nước)'],
     [2, 3, 'Lên Phòng 3 (Thời Ngô - Đinh - Tiền Lê)'],
+    [3, 'node_mo_co', 'Vào Phòng Xác ướp Xóm Cải (Mộ cổ Sài Gòn)'],
     [3, 4, 'Lên Phòng 4 (Thời Lý)'],
     [4, 5, 'Sang Phòng 5 (Thời Trần - Hồ)'],
     [5, 6, 'Lên Phòng 6 (Văn hóa Champa)'],

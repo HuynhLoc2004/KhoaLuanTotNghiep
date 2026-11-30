@@ -801,6 +801,7 @@ const HERITAGE_MUSEUM_HCM_ROOMS: IHeritageRoomPreset[] = [
 
   // --- CÁNH TÂY: Cột Tây Nam & Dãy giữa ---
   { num: 3, code: 'P-03', name: 'Thời Ngô - Đinh - Tiền Lê', period: 'Thế kỷ X - Độc lập tự chủ', category: 'Độc lập tự chủ', x: 24.8, y: 56.1, width: 9.0, height: 10.0 },
+  { num: 19, code: 'MO-CO', name: 'Xác ướp Xóm Cải (Mộ cổ Sài Gòn)', period: 'Thế kỷ XIX - Di tích khảo cổ học Sài Gòn', category: 'Khảo cổ học - Mộ cổ', x: 17.7, y: 56.1, width: 7.1, height: 9.4 },
   { num: 4, code: 'P-04', name: 'Thời Lý', period: 'Thế kỷ XI - XIII: Văn minh Đại Việt', category: 'Vương triều Lý', x: 24.8, y: 47.4, width: 9.0, height: 8.7 },
   { num: 5, code: 'P-05', name: 'Thời Trần - Hồ', period: 'Thế kỷ XIII - XV: Ba lần đại thắng Nguyên Mông', category: 'Vương triều Trần - Hồ', x: 33.9, y: 47.4, width: 18.1, height: 8.7 },
 
@@ -833,6 +834,9 @@ const HERITAGE_MUSEUM_HCM_EDGES_CONFIG: { from: number; to: number; dir: ICvDete
 
   { from: 2, to: 3, dir: 'up', compDir: 'north', label: 'Lên Phòng 3 (Thời Ngô - Đinh - Tiền Lê)' },
   { from: 3, to: 2, dir: 'down', compDir: 'south', label: 'Quay xuống Phòng 2' },
+
+  { from: 3, to: 19, dir: 'left', compDir: 'west', label: 'Vào Phòng Xác ướp Xóm Cải (Mộ cổ Sài Gòn)' },
+  { from: 19, to: 3, dir: 'right', compDir: 'east', label: 'Quay lại Phòng 3 (Thời Ngô - Đinh - Tiền Lê)' },
 
   { from: 3, to: 4, dir: 'up', compDir: 'north', label: 'Lên Phòng 4 (Thời Lý)' },
   { from: 4, to: 3, dir: 'down', compDir: 'south', label: 'Quay xuống Phòng 3' },
