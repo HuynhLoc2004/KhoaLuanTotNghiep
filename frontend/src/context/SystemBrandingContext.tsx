@@ -134,6 +134,8 @@ export const DEFAULT_BRANDING_STATE: SystemBranding = {
   guideMapTitle: 'Sơ đồ mặt bằng các gian trưng bày',
   guideMapDesc: 'Bản đồ kiến trúc không gian và vị trí các gian phòng trưng bày tại Bảo tàng Lịch sử TP.HCM',
   guideOpeningDays: 'Thứ Ba – Chủ Nhật',
+  guideOpenDaysOfWeek: [2, 3, 4, 5, 6, 0],
+  guideClosedDates: [],
   guideMorningHours: '08:00 – 11:30',
   guideAfternoonHours: '13:30 – 17:00',
   guideClosedNote: 'Thứ Hai: Đóng cửa định kỳ để bảo quản hiện vật.',

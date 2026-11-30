@@ -520,6 +520,8 @@ export interface SystemBranding {
   guideMapDesc?: string;
   // Thông tin thực địa & Bản đồ Google Maps do Admin quản lý
   guideOpeningDays?: string;
+  guideOpenDaysOfWeek?: number[];
+  guideClosedDates?: { date: string; reason?: string }[];
   guideMorningHours?: string;
   guideAfternoonHours?: string;
   guideClosedNote?: string;

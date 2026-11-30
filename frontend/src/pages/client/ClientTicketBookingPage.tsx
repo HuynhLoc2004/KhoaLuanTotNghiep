@@ -18,7 +18,9 @@ import {
   PhoneCall
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useSystemBranding } from '../../context/SystemBrandingContext';
 import { useToast } from '../../components/Toast';
+import { checkDateSchedule } from '../../utils/museumHours';
 import { api } from '../../services/api';
 import { TicketTypeItem, TicketTimeSlotItem } from '../../types';
 import { ClientNavbar } from '../../components/client/ClientNavbar';
@@ -40,6 +42,7 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
   onOpenQRScanner
 }) => {
   const { user } = useAuth();
+  const { branding } = useSystemBranding();
   const { showToast } = useToast();
 
   const [ticketTypes, setTicketTypes] = useState<TicketTypeItem[]>([]);
@@ -281,6 +284,12 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
   // Xử lý tạo đơn hàng PayOS (Bắt buộc kiểm tra đăng nhập)
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    const dateCheck = checkDateSchedule(visitDate, branding.guideOpeningDays, branding.guideOpenDaysOfWeek, branding.guideClosedDates);
+    if (!dateCheck.isOpenDay) {
+      showToast(`${dateCheck.note || 'Ngày này bảo tàng đóng cửa'}. Vui lòng chọn ngày tham quan khác.`, 'warning');
+      return;
+    }
 
     // 1. Kiểm tra validation form
     if (!isFormComplete) {
@@ -525,10 +534,38 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
                       </div>
 
                       <div className="client-booking-full-width" style={{ marginTop: 2 }}>
+                        {(() => {
+                          const dateCheck = checkDateSchedule(visitDate, branding.guideOpeningDays, branding.guideOpenDaysOfWeek, branding.guideClosedDates);
+                          if (!dateCheck.isOpenDay) {
+                            return (
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 8,
+                                  padding: '8px 12px',
+                                  marginBottom: 8,
+                                  borderRadius: 8,
+                                  background: 'rgba(239, 68, 68, 0.12)',
+                                  border: '1px solid rgba(239, 68, 68, 0.3)',
+                                  color: '#FCA5A5',
+                                  fontSize: '0.78rem',
+                                  fontWeight: 500
+                                }}
+                              >
+                                <AlertCircle size={15} style={{ color: '#F87171', flexShrink: 0 }} />
+                                <span>
+                                  Ngày <strong>{visitDate}</strong> bảo tàng tạm đóng cửa ({dateCheck.note}). Vui lòng chọn ngày khác để đặt vé.
+                                </span>
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: '0.75rem', color: '#94A3B8', lineHeight: 1.45 }}>
                           <Info size={14} style={{ color: 'var(--c-gold, #D4AF37)', flexShrink: 0, marginTop: 2 }} />
                           <span>
-                            Lịch mở cửa đón khách: <strong>{operatingHours.days || 'Thứ 3 – Chủ Nhật'}</strong> (Sáng: {operatingHours.morning || '08:00 – 11:30'} | Chiều: {operatingHours.afternoon || '13:30 – 17:00'}). Quý khách có thể mua vé và đến tham quan tự do trong khung giờ đã chọn.
+                            Lịch mở cửa đón khách: <strong>{branding.guideOpeningDays || operatingHours.days || 'Thứ 3 – Chủ Nhật'}</strong> (Sáng: {operatingHours.morning || '08:00 – 11:30'} | Chiều: {operatingHours.afternoon || '13:30 – 17:00'}). Quý khách có thể mua vé và đến tham quan tự do trong khung giờ đã chọn.
                           </span>
                         </div>
                       </div>

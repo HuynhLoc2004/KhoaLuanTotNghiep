@@ -36,7 +36,14 @@ import { ConfirmModal } from '../../components/ConfirmModal';
 import { Pagination } from '../../components/Pagination';
 import { InteractiveFloorPlanMap } from '../../components/client/InteractiveFloorPlanMap';
 import { FloorPlanMap, TicketTimeSlotItem, TicketTypeItem } from '../../types';
-import { getSlotRealtimeStatus, isMuseumOpenNow, formatClockHHMM } from '../../utils/museumHours';
+import {
+  getSlotRealtimeStatus,
+  isMuseumOpenNow,
+  formatDateTimeVN,
+  WEEKDAY_OPTIONS,
+  DEFAULT_OPEN_DAYS_OF_WEEK,
+  formatOpenDaysLabel
+} from '../../utils/museumHours';
 import { AdminFloorPlanMappingPage } from './AdminFloorPlanMappingPage';
 
 export const AdminGuideCMSPage: React.FC = () => {
@@ -54,6 +61,8 @@ export const AdminGuideCMSPage: React.FC = () => {
   const [loadingTicketCatalog, setLoadingTicketCatalog] = useState(false);
   const [savingCatalogItemId, setSavingCatalogItemId] = useState<string | null>(null);
   const [systemNow, setSystemNow] = useState<Date>(() => new Date());
+  const [newHolidayDate, setNewHolidayDate] = useState<string>('');
+  const [newHolidayReason, setNewHolidayReason] = useState<string>('');
 
   // Cập nhật đồng hồ hệ thống theo thời gian thực mỗi 15 giây & lắng nghe SSE đồng bộ vé/khung giờ
   useEffect(() => {
@@ -123,6 +132,8 @@ export const AdminGuideCMSPage: React.FC = () => {
 
     // Phân mục 3: Giờ mở cửa & Bảng giá vé
     guideOpeningDays: branding.guideOpeningDays || 'Thứ Ba – Chủ Nhật',
+    guideOpenDaysOfWeek: branding.guideOpenDaysOfWeek ?? DEFAULT_OPEN_DAYS_OF_WEEK,
+    guideClosedDates: branding.guideClosedDates ?? [],
     guideMorningHours: branding.guideMorningHours || '08:00 – 11:30',
     guideAfternoonHours: branding.guideAfternoonHours || '13:30 – 17:00',
     guideClosedNote: branding.guideClosedNote || 'Thứ Hai: Đóng cửa định kỳ để bảo quản hiện vật và vệ sinh chuyên sâu',
@@ -172,6 +183,8 @@ export const AdminGuideCMSPage: React.FC = () => {
       guideMapDesc: branding.guideMapDesc || prev.guideMapDesc,
       guideMapUrl: branding.guideMapUrl || prev.guideMapUrl || '',
       guideOpeningDays: branding.guideOpeningDays || prev.guideOpeningDays,
+      guideOpenDaysOfWeek: branding.guideOpenDaysOfWeek ?? prev.guideOpenDaysOfWeek,
+      guideClosedDates: branding.guideClosedDates ?? prev.guideClosedDates,
       guideMorningHours: branding.guideMorningHours || prev.guideMorningHours,
       guideAfternoonHours: branding.guideAfternoonHours || prev.guideAfternoonHours,
       guideClosedNote: branding.guideClosedNote || prev.guideClosedNote,
@@ -1157,8 +1170,44 @@ export const AdminGuideCMSPage: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-main)', marginBottom: 6 }}>
-                  Ngày đón khách trong tuần
+                  Chọn các ngày mở cửa trong tuần
                 </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                  {WEEKDAY_OPTIONS.map((opt) => {
+                    const activeDays = form.guideOpenDaysOfWeek || DEFAULT_OPEN_DAYS_OF_WEEK;
+                    const isOpenDay = activeDays.includes(opt.day);
+                    return (
+                      <button
+                        key={opt.day}
+                        type="button"
+                        onClick={() => {
+                          const next = isOpenDay
+                            ? activeDays.filter((d) => d !== opt.day)
+                            : [...activeDays, opt.day];
+                          setForm((prev) => ({
+                            ...prev,
+                            guideOpenDaysOfWeek: next,
+                            guideOpeningDays: formatOpenDaysLabel(next)
+                          }));
+                        }}
+                        style={{
+                          padding: '6px 11px',
+                          borderRadius: 6,
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          border: isOpenDay ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid var(--border-color)',
+                          background: isOpenDay ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-card)',
+                          color: isOpenDay ? '#34D399' : 'var(--text-muted)',
+                          transition: 'all 0.15s ease'
+                        }}
+                        title={isOpenDay ? `${opt.full}: Đang mở cửa (bấm để đặt ngày nghỉ)` : `${opt.full}: Ngày nghỉ (bấm để mở cửa)`}
+                      >
+                        {opt.short}
+                      </button>
+                    );
+                  })}
+                </div>
                 <input
                   type="text"
                   value={form.guideOpeningDays || ''}
@@ -1182,6 +1231,85 @@ export const AdminGuideCMSPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Quản lý ngày nghỉ lễ / đóng cửa đột xuất theo ngày cụ thể */}
+            <div style={{ padding: 14, borderRadius: 10, background: 'var(--bg-card)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-main)' }}>
+                Ngày nghỉ lễ / Đóng cửa đột xuất (hệ thống tự báo đóng cửa theo ngày này)
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <input
+                  type="date"
+                  value={newHolidayDate}
+                  onChange={(e) => setNewHolidayDate(e.target.value)}
+                  style={{ padding: '8px 10px', background: 'var(--bg-subtle, rgba(255,255,255,0.03))', border: '1px solid var(--border-color)', borderRadius: 6, color: 'var(--text-main)', fontSize: 13 }}
+                />
+                <input
+                  type="text"
+                  value={newHolidayReason}
+                  onChange={(e) => setNewHolidayReason(e.target.value)}
+                  placeholder="Lý do (vd: Nghỉ lễ Quốc khánh, Bảo trì...)"
+                  style={{ flex: '1 1 220px', padding: '8px 10px', background: 'var(--bg-subtle, rgba(255,255,255,0.03))', border: '1px solid var(--border-color)', borderRadius: 6, color: 'var(--text-main)', fontSize: 13 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    if (!newHolidayDate) return;
+                    const cur = form.guideClosedDates || [];
+                    if (cur.some((item) => item.date === newHolidayDate)) {
+                      showToast('Ngày này đã có trong danh sách ngày nghỉ', 'info');
+                      return;
+                    }
+                    setForm((prev) => ({
+                      ...prev,
+                      guideClosedDates: [...(prev.guideClosedDates || []), { date: newHolidayDate, reason: newHolidayReason.trim() || 'Nghỉ lễ / Đóng cửa theo lịch' }]
+                        .sort((a, b) => a.date.localeCompare(b.date))
+                    }));
+                    setNewHolidayDate('');
+                    setNewHolidayReason('');
+                  }}
+                >
+                  + Thêm ngày nghỉ
+                </button>
+              </div>
+              {(form.guideClosedDates || []).length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 2 }}>
+                  {(form.guideClosedDates || []).map((hItem) => (
+                    <span
+                      key={hItem.date}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        fontSize: 12,
+                        background: 'rgba(239, 68, 68, 0.1)',
+                        border: '1px solid rgba(239, 68, 68, 0.25)',
+                        color: '#FCA5A5'
+                      }}
+                    >
+                      <strong>{hItem.date}</strong>
+                      {hItem.reason ? `• ${hItem.reason}` : ''}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            guideClosedDates: (prev.guideClosedDates || []).filter((x) => x.date !== hItem.date)
+                          }))
+                        }
+                        style={{ background: 'none', border: 'none', color: '#FCA5A5', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
+                        title="Xóa ngày nghỉ"
+                      >
+                        <X size={13} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* Khung giờ đón khách thực tế từ Quản lý Vé Tham Quan */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
@@ -1189,7 +1317,7 @@ export const AdminGuideCMSPage: React.FC = () => {
                   Khung giờ đón khách (đồng bộ trực tiếp với Quản lý Vé Tham Quan & Trang Tham Quan)
                 </div>
                 {timeSlots.length > 0 && (() => {
-                  const openNow = isMuseumOpenNow(timeSlots, systemNow, form.guideOpeningDays);
+                  const openNow = isMuseumOpenNow(timeSlots, systemNow, form.guideOpeningDays, form.guideOpenDaysOfWeek, form.guideClosedDates);
                   return (
                     <span
                       style={{
@@ -1206,7 +1334,7 @@ export const AdminGuideCMSPage: React.FC = () => {
                       }}
                     >
                       <span style={{ width: 6, height: 6, borderRadius: '50%', background: openNow ? '#34D399' : '#F87171' }} />
-                      Giờ hệ thống {formatClockHHMM(systemNow)}: {openNow ? 'Đang mở cửa' : 'Đang đóng cửa'}
+                      {formatDateTimeVN(systemNow)}: {openNow ? 'Đang mở cửa' : 'Đang đóng cửa'}
                     </span>
                   );
                 })()}
@@ -1222,7 +1350,7 @@ export const AdminGuideCMSPage: React.FC = () => {
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
                   {timeSlots.map((slot) => {
-                    const slotStatus = getSlotRealtimeStatus(slot, systemNow, form.guideOpeningDays);
+                    const slotStatus = getSlotRealtimeStatus(slot, systemNow, form.guideOpeningDays, form.guideOpenDaysOfWeek, form.guideClosedDates);
                     return (
                       <div
                         key={slot.id}

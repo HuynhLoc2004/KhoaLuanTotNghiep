@@ -829,6 +829,14 @@ systemRouter.post('/branding', authenticate, requireAdmin, async (req: AuthReque
       guideMapDesc: req.body.guideMapDesc !== undefined ? String(req.body.guideMapDesc).trim() : current.guideMapDesc,
       // Thông tin thực địa & Bản đồ Google Maps do Admin quản lý
       guideOpeningDays: req.body.guideOpeningDays !== undefined ? String(req.body.guideOpeningDays).trim() : current.guideOpeningDays,
+      guideOpenDaysOfWeek: Array.isArray(req.body.guideOpenDaysOfWeek)
+        ? req.body.guideOpenDaysOfWeek.map((d: any) => Number(d)).filter((d: number) => !Number.isNaN(d) && d >= 0 && d <= 6)
+        : (current.guideOpenDaysOfWeek ?? [2, 3, 4, 5, 6, 0]),
+      guideClosedDates: Array.isArray(req.body.guideClosedDates)
+        ? req.body.guideClosedDates
+            .filter((x: any) => x && typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date.trim()))
+            .map((x: any) => ({ date: x.date.trim(), reason: String(x.reason || '').trim() }))
+        : (current.guideClosedDates ?? []),
       guideMorningHours: req.body.guideMorningHours !== undefined ? String(req.body.guideMorningHours).trim() : current.guideMorningHours,
       guideAfternoonHours: req.body.guideAfternoonHours !== undefined ? String(req.body.guideAfternoonHours).trim() : current.guideAfternoonHours,
       guideClosedNote: req.body.guideClosedNote !== undefined ? String(req.body.guideClosedNote).trim() : current.guideClosedNote,

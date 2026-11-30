@@ -7,7 +7,7 @@ import { ClientFooter } from '../../components/client/ClientFooter';
 import { InteractiveFloorPlanMap } from '../../components/client/InteractiveFloorPlanMap';
 import { API_ROOT, api } from '../../services/api';
 import { FloorPlanMap, MuseumRoom, TicketTimeSlotItem, TicketTypeItem } from '../../types';
-import { getSlotRealtimeStatus, isMuseumOpenNow, formatClockHHMM } from '../../utils/museumHours';
+import { getSlotRealtimeStatus, isMuseumOpenNow, formatDateTimeVN } from '../../utils/museumHours';
 
 interface ClientGuidePageProps {
   onNavigateHome: () => void;
@@ -315,7 +315,7 @@ export const ClientGuidePage: React.FC<ClientGuidePageProps> = ({
                           {t(branding.guideOpeningDays || 'Thứ Ba – Chủ Nhật', branding.guideOpeningDays || 'Thứ Ba – Chủ Nhật')}
                         </span>
                         {timeSlots.length > 0 && (() => {
-                          const openNow = isMuseumOpenNow(timeSlots, systemNow, branding.guideOpeningDays);
+                          const openNow = isMuseumOpenNow(timeSlots, systemNow, branding.guideOpeningDays, branding.guideOpenDaysOfWeek, branding.guideClosedDates);
                           return (
                             <span
                               style={{
@@ -332,7 +332,7 @@ export const ClientGuidePage: React.FC<ClientGuidePageProps> = ({
                               }}
                             >
                               <span style={{ width: 6, height: 6, borderRadius: '50%', background: openNow ? '#34D399' : '#F87171' }} />
-                              {openNow ? `Đang mở cửa (${formatClockHHMM(systemNow)})` : `Đang đóng cửa (${formatClockHHMM(systemNow)})`}
+                              {formatDateTimeVN(systemNow)}: {openNow ? 'Đang mở cửa' : 'Đang đóng cửa'}
                             </span>
                           );
                         })()}
@@ -348,7 +348,7 @@ export const ClientGuidePage: React.FC<ClientGuidePageProps> = ({
                           const end = slot.closeTime || slot.endTime || '';
                           const rangeText = start && end ? `${start} – ${end}` : slot.slotName;
                           const labelText = slot.slotName.split(':')[0].trim() || slot.slotName;
-                          const slotStatus = getSlotRealtimeStatus(slot, systemNow, branding.guideOpeningDays);
+                          const slotStatus = getSlotRealtimeStatus(slot, systemNow, branding.guideOpeningDays, branding.guideOpenDaysOfWeek, branding.guideClosedDates);
                           return (
                             <React.Fragment key={slot.id}>
                               {idx > 0 && <div className="client-guide-hour-divider" />}
