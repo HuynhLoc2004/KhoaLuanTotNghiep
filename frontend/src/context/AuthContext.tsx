@@ -169,6 +169,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  // Lắng nghe sự kiện SSE cập nhật tài khoản theo thời gian thực (khóa tài khoản hoặc đổi quyền không cần refresh)
+  useEffect(() => {
+    const handleUserUpdated = async (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (!detail || !user || detail.userId !== user.id) return;
+
+      if (detail.isActive === false || detail.action === 'delete') {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(USER_KEY);
+        localStorage.removeItem('client_profile_cache');
+        if (typeof document !== 'undefined') {
+          document.cookie = 'museum_admin_bypass=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+        }
+        setUser(null);
+        setToken(null);
+        return;
+      }
+
+      if (detail.role && detail.role !== user.role) {
+        try {
+          const freshUser = await api.getMe();
+          if (freshUser) {
+            setUser(freshUser);
+            localStorage.setItem(USER_KEY, JSON.stringify(freshUser));
+            if (typeof document !== 'undefined') {
+              if (freshUser.role === 'admin' || freshUser.role?.includes('admin') || freshUser.permissions?.includes('*')) {
+                document.cookie = 'museum_admin_bypass=1; path=/; max-age=604800; SameSite=Lax';
+              } else {
+                document.cookie = 'museum_admin_bypass=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+              }
+            }
+          }
+        } catch {}
+      }
+    };
+
+    window.addEventListener('museum:users_updated', handleUserUpdated);
+    return () => window.removeEventListener('museum:users_updated', handleUserUpdated);
+  }, [user]);
+
   return (
     <AuthContext.Provider
       value={{

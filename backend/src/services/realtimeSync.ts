@@ -9,6 +9,7 @@ export type RealtimeEventType =
   | 'floor_plan_updated'
   | 'tickets_updated'
   | 'ticket_catalog_updated'
+  | 'users_updated'
   | 'order_paid'
   | 'system_log_created'
   | 'support_chat_updated'

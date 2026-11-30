@@ -212,8 +212,8 @@ export const AdminUsersPage: React.FC = () => {
       errors.fullName = 'Họ và tên phải có tối thiểu 2 ký tự';
     } else if (trimmedName.length > 70) {
       errors.fullName = 'Họ và tên không được vượt quá 70 ký tự';
-    } else if (!/^[\p{L}\s'.-]+$/u.test(trimmedName)) {
-      errors.fullName = 'Họ và tên chỉ được chứa chữ cái và khoảng trắng hợp lệ';
+    } else if (!/^[\p{L}\p{N}\s'._-]+$/u.test(trimmedName)) {
+      errors.fullName = 'Họ và tên chỉ được chứa chữ cái, chữ số và khoảng trắng hợp lệ';
     }
 
     // 2. Email

@@ -6,6 +6,7 @@ import { authenticate, requireAdmin, AuthRequest } from './auth.js';
 import { pgPool } from '../db/postgres.js';
 import { pgUpsertUser } from '../db/syncEngine.js';
 import { cacheDel, cacheDelPattern } from '../services/redis.js';
+import { broadcastRealtimeEvent } from '../services/realtimeSync.js';
 
 export const usersRouter = Router();
 
@@ -369,6 +370,15 @@ usersRouter.put('/:id', async (req: AuthRequest, res: Response) => {
       cacheDelPattern('profile:*')
     ]);
 
+    try {
+      broadcastRealtimeEvent('users_updated', {
+        action: 'update',
+        userId: user._id.toString(),
+        role: user.role,
+        isActive: user.isActive
+      });
+    } catch {}
+
     res.json({
       success: true,
       message: 'Cập nhật thông tin người dùng thành công',
@@ -422,6 +432,15 @@ usersRouter.patch('/:id/status', async (req: AuthRequest, res: Response) => {
       cacheDelPattern('profile:*')
     ]);
 
+    try {
+      broadcastRealtimeEvent('users_updated', {
+        action: 'status',
+        userId: user._id.toString(),
+        role: user.role,
+        isActive: user.isActive
+      });
+    } catch {}
+
     res.json({
       success: true,
       message: user.isActive ? 'Đã kích hoạt tài khoản người dùng' : 'Đã tạm khóa tài khoản người dùng',
@@ -464,6 +483,14 @@ usersRouter.delete('/:id', async (req: AuthRequest, res: Response) => {
     } catch (pgErr: any) {
       console.warn('[Users DELETE] Lỗi xóa trong PostgreSQL:', pgErr.message);
     }
+
+    try {
+      broadcastRealtimeEvent('users_updated', {
+        action: 'delete',
+        userId: user._id.toString(),
+        isActive: false
+      });
+    } catch {}
 
     // Xóa sạch cache người dùng trong Redis
     await Promise.all([
