@@ -66,7 +66,7 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
       if (!dbUser) {
         return res.status(401).json({ success: false, message: 'Tài khoản không tồn tại hoặc đã bị xóa' });
       }
-      if (dbUser.isActive === false) {
+      if (dbUser.isActive === false && dbUser.role !== 'admin') {
         return res.status(403).json({ success: false, message: 'Tài khoản của bạn đã bị tạm khóa bởi quản trị viên' });
       }
       decoded.role = dbUser.role;
