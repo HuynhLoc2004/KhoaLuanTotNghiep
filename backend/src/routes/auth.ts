@@ -61,16 +61,27 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
 
     const decoded = jwt.verify(token, JWT_SECRET) as any;
     const userId = decoded?.id || decoded?._id;
-    if (userId && mongoose.isValidObjectId(userId)) {
-      const dbUser = await User.findById(userId).select('isActive role permissions').lean();
-      if (!dbUser) {
-        return res.status(401).json({ success: false, message: 'Tài khoản không tồn tại hoặc đã bị xóa' });
+    const userEmail = decoded?.email;
+    if (userId || userEmail) {
+      const orConds: any[] = [];
+      if (userId && mongoose.isValidObjectId(userId)) {
+        orConds.push({ _id: userId });
       }
-      if (dbUser.isActive === false && dbUser.role !== 'admin') {
-        return res.status(403).json({ success: false, message: 'Tài khoản của bạn đã bị tạm khóa bởi quản trị viên' });
+      if (userId) orConds.push({ id: userId });
+      if (userEmail) orConds.push({ email: userEmail });
+
+      const dbUser = orConds.length > 0
+        ? await User.findOne({ $or: orConds }).select('isActive role permissions email').lean()
+        : null;
+
+      if (dbUser) {
+        const isProtectedAdmin = dbUser.role === 'admin' || isAllowedAdminEmail(dbUser.email);
+        if (dbUser.isActive === false && !isProtectedAdmin) {
+          return res.status(403).json({ success: false, message: 'Tài khoản của bạn đã bị tạm khóa bởi quản trị viên' });
+        }
+        decoded.role = isProtectedAdmin ? 'admin' : dbUser.role;
+        decoded.permissions = isProtectedAdmin ? ['*'] : dbUser.permissions;
       }
-      decoded.role = dbUser.role;
-      decoded.permissions = dbUser.permissions;
     }
     req.user = decoded;
     next();
