@@ -270,6 +270,13 @@ export const SystemBrandingProvider: React.FC<{ children: React.ReactNode }> = (
           } catch {}
         });
 
+        eventSource.addEventListener('ticket_catalog_updated', (e) => {
+          try {
+            const detail = JSON.parse(e.data);
+            window.dispatchEvent(new CustomEvent('museum:ticket_catalog_updated', { detail }));
+          } catch {}
+        });
+
         eventSource.addEventListener('maintenance_updated', (e) => {
           try {
             const detail = JSON.parse(e.data);

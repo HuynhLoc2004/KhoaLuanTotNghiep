@@ -36,6 +36,7 @@ import { ConfirmModal } from '../../components/ConfirmModal';
 import { Pagination } from '../../components/Pagination';
 import { InteractiveFloorPlanMap } from '../../components/client/InteractiveFloorPlanMap';
 import { FloorPlanMap, TicketTimeSlotItem, TicketTypeItem } from '../../types';
+import { getSlotRealtimeStatus, isMuseumOpenNow, formatClockHHMM } from '../../utils/museumHours';
 import { AdminFloorPlanMappingPage } from './AdminFloorPlanMappingPage';
 
 export const AdminGuideCMSPage: React.FC = () => {
@@ -52,6 +53,20 @@ export const AdminGuideCMSPage: React.FC = () => {
   const [timeSlots, setTimeSlots] = useState<TicketTimeSlotItem[]>([]);
   const [loadingTicketCatalog, setLoadingTicketCatalog] = useState(false);
   const [savingCatalogItemId, setSavingCatalogItemId] = useState<string | null>(null);
+  const [systemNow, setSystemNow] = useState<Date>(() => new Date());
+
+  // Cập nhật đồng hồ hệ thống theo thời gian thực mỗi 15 giây & lắng nghe SSE đồng bộ vé/khung giờ
+  useEffect(() => {
+    const timer = window.setInterval(() => setSystemNow(new Date()), 15000);
+    const handleCatalogUpdated = () => {
+      loadTicketCatalog();
+    };
+    window.addEventListener('museum:ticket_catalog_updated', handleCatalogUpdated);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('museum:ticket_catalog_updated', handleCatalogUpdated);
+    };
+  }, []);
 
   // Modal Xác nhận
   const [confirmModalConfig, setConfirmModalConfig] = useState<{
@@ -1169,8 +1184,32 @@ export const AdminGuideCMSPage: React.FC = () => {
 
             {/* Khung giờ đón khách thực tế từ Quản lý Vé Tham Quan */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-muted)' }}>
-                Khung giờ đón khách (đồng bộ trực tiếp với Quản lý Vé Tham Quan & Trang Tham Quan)
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-muted)' }}>
+                  Khung giờ đón khách (đồng bộ trực tiếp với Quản lý Vé Tham Quan & Trang Tham Quan)
+                </div>
+                {timeSlots.length > 0 && (() => {
+                  const openNow = isMuseumOpenNow(timeSlots, systemNow, form.guideOpeningDays);
+                  return (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        padding: '3px 10px',
+                        borderRadius: 999,
+                        background: openNow ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+                        border: openNow ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)',
+                        color: openNow ? '#34D399' : '#F87171'
+                      }}
+                    >
+                      <span style={{ width: 6, height: 6, borderRadius: '50%', background: openNow ? '#34D399' : '#F87171' }} />
+                      Giờ hệ thống {formatClockHHMM(systemNow)}: {openNow ? 'Đang mở cửa' : 'Đang đóng cửa'}
+                    </span>
+                  );
+                })()}
               </div>
               {loadingTicketCatalog && timeSlots.length === 0 ? (
                 <div style={{ padding: 14, borderRadius: 8, border: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: 13 }}>
@@ -1182,23 +1221,42 @@ export const AdminGuideCMSPage: React.FC = () => {
                 </div>
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
-                  {timeSlots.map((slot) => (
-                    <div
-                      key={slot.id}
-                      style={{
-                        padding: 14,
-                        borderRadius: 10,
-                        background: 'var(--bg-card)',
-                        border: '1px solid var(--border-color)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 10
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: slot.isActive ? '#34D399' : 'var(--text-muted)' }}>
-                          {slot.isActive ? 'Đang mở cửa' : 'Tạm đóng'}
-                        </span>
+                  {timeSlots.map((slot) => {
+                    const slotStatus = getSlotRealtimeStatus(slot, systemNow, form.guideOpeningDays);
+                    return (
+                      <div
+                        key={slot.id}
+                        style={{
+                          padding: 14,
+                          borderRadius: 10,
+                          background: 'var(--bg-card)',
+                          border: '1px solid var(--border-color)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 10
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              fontSize: 12,
+                              fontWeight: 600,
+                              color: slotStatus.isOpen ? '#34D399' : slotStatus.reason === 'disabled' ? 'var(--text-muted)' : '#F87171'
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 6,
+                                height: 6,
+                                borderRadius: '50%',
+                                background: slotStatus.isOpen ? '#34D399' : slotStatus.reason === 'disabled' ? '#64748B' : '#F87171'
+                              }}
+                            />
+                            {slotStatus.label}
+                          </span>
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
@@ -1259,7 +1317,8 @@ export const AdminGuideCMSPage: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

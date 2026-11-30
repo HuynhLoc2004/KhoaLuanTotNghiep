@@ -408,7 +408,8 @@ export const AUTHENTIC_ROOM_DISPLAY_LABELS: Record<string, { lines: string[]; fo
   'node_p_15': { lines: ['Cổ vật', 'Tàu đắm'], fontSize: 1.0, yOffset: 1.0 },
   'node_p_16': { lines: ['Sưu tập Vương', 'Hồng Sển'], fontSize: 1.0, yOffset: 1.0 },
   'node_p_17': { lines: ['Dân tộc phía Nam', 'Việt Nam'], fontSize: 1.25, yOffset: 1.0 },
-  'node_p_18': { lines: ['Tượng Phật giáo', 'Châu Á'], fontSize: 1.1, yOffset: 1.2 }
+  'node_p_18': { lines: ['Tượng Phật giáo', 'Châu Á'], fontSize: 1.1, yOffset: 1.2 },
+  'node_mo_co': { lines: ['Mộ cổ Sài Gòn', '(Xóm Cải)'], fontSize: 0.85, yOffset: 1.0 }
 };
 
 export const InteractiveFloorPlanMap: React.FC<InteractiveFloorPlanMapProps> = ({

@@ -26,9 +26,18 @@ import { useToast } from '../../components/Toast';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Pagination } from '../../components/Pagination';
 import { AdminTicketScannerModal } from '../../components/admin/AdminTicketScannerModal';
+import { useSystemBranding } from '../../context/SystemBrandingContext';
+import { getSlotRealtimeStatus } from '../../utils/museumHours';
 
 export const AdminTicketsPage: React.FC = () => {
   const { showToast } = useToast();
+  const { branding } = useSystemBranding();
+  const [systemNow, setSystemNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setSystemNow(new Date()), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Tab con: 'tickets' | 'pricing' | 'orders'
   const [subTab, setSubTab] = useState<'tickets' | 'pricing' | 'orders'>('tickets');
@@ -1229,20 +1238,26 @@ export const AdminTicketsPage: React.FC = () => {
                           {s.maxCapacity || 300} người
                         </td>
                         <td style={{ padding: '10px 14px' }}>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-                            <span
-                              style={{
-                                width: 6,
-                                height: 6,
-                                borderRadius: '50%',
-                                background: s.isActive ? '#22C55E' : '#64748B',
-                                display: 'inline-block'
-                              }}
-                            />
-                            <span style={{ color: 'var(--text-main)' }}>
-                              {s.isActive ? 'Đang mở cửa' : 'Tạm dừng'}
-                            </span>
-                          </div>
+                          {(() => {
+                            const slotStatus = getSlotRealtimeStatus(s, systemNow, branding.guideOpeningDays);
+                            const dotColor = slotStatus.isOpen ? '#22C55E' : slotStatus.reason === 'disabled' ? '#64748B' : '#F87171';
+                            return (
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                                <span
+                                  style={{
+                                    width: 6,
+                                    height: 6,
+                                    borderRadius: '50%',
+                                    background: dotColor,
+                                    display: 'inline-block'
+                                  }}
+                                />
+                                <span style={{ color: slotStatus.isOpen ? 'var(--text-main)' : dotColor }}>
+                                  {slotStatus.label}
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td style={{ padding: '10px 14px', textAlign: 'center' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>

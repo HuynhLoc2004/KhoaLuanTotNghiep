@@ -5,6 +5,7 @@ import { TicketType } from '../models/TicketType';
 import { TicketTimeSlot } from '../models/TicketTimeSlot';
 import { Order } from '../models/Order';
 import { cacheDel } from '../services/redis';
+import { broadcastRealtimeEvent } from '../services/realtimeSync';
 import { authenticate, requireAdmin, AuthRequest } from './auth';
 
 export const adminTicketSettingsRouter = Router();
@@ -13,6 +14,15 @@ export const adminTicketSettingsRouter = Router();
 adminTicketSettingsRouter.use(authenticate, requireAdmin);
 
 const TICKETS_CATALOG_CACHE_KEY = 'cache:tickets:catalog';
+
+async function invalidateCatalogAndBroadcast(action: string) {
+  await cacheDel(TICKETS_CATALOG_CACHE_KEY);
+  try {
+    broadcastRealtimeEvent('ticket_catalog_updated', { action, timestamp: Date.now() });
+  } catch (err) {
+    console.warn('[AdminTicketSettings] Lỗi broadcast ticket_catalog_updated:', err);
+  }
+}
 
 /* ==============================================================================
    1. QUẢN LÝ LOẠI VÉ VÀ BẢNG GIÁ THẬT (TICKET TYPES)
@@ -116,7 +126,7 @@ adminTicketSettingsRouter.post('/types', async (req: AuthRequest, res: Response)
     }).catch(() => {});
 
     // Xóa cache Redis để Client nhận cập nhật tức thời
-    await cacheDel(TICKETS_CATALOG_CACHE_KEY);
+    await invalidateCatalogAndBroadcast('catalog_mutated');
 
     return res.status(201).json({
       success: true,
@@ -184,7 +194,7 @@ adminTicketSettingsRouter.put('/types/:id', async (req: AuthRequest, res: Respon
     ).catch(() => {});
 
     // Xóa cache Redis
-    await cacheDel(TICKETS_CATALOG_CACHE_KEY);
+    await invalidateCatalogAndBroadcast('catalog_mutated');
 
     return res.json({
       success: true,
@@ -218,7 +228,7 @@ adminTicketSettingsRouter.delete('/types/:id', async (req: AuthRequest, res: Res
       // Nếu đã có vé bán ra thì không xóa cứng, chuyển sang tắt kích hoạt
       await pgPool.query('UPDATE ticket_types SET is_active = false WHERE id = $1;', [id]);
       await TicketType.updateOne({ code }, { $set: { isActive: false } }).catch(() => {});
-      await cacheDel(TICKETS_CATALOG_CACHE_KEY);
+      await invalidateCatalogAndBroadcast('catalog_mutated');
       return res.json({
         success: true,
         message: `Loại vé "${name}" đã có vé phát hành nên được chuyển sang trạng thái "Ngừng kinh doanh" thay vì xóa hẳn.`
@@ -227,7 +237,7 @@ adminTicketSettingsRouter.delete('/types/:id', async (req: AuthRequest, res: Res
 
     await pgPool.query('DELETE FROM ticket_types WHERE id = $1;', [id]);
     await TicketType.deleteOne({ code }).catch(() => {});
-    await cacheDel(TICKETS_CATALOG_CACHE_KEY);
+    await invalidateCatalogAndBroadcast('catalog_mutated');
 
     return res.json({ success: true, message: `Đã xóa loại vé "${name}" thành công` });
   } catch (err: any) {
@@ -314,7 +324,7 @@ adminTicketSettingsRouter.post('/slots', async (req: AuthRequest, res: Response)
       displayOrder: parseInt(displayOrder, 10) || 0
     }).catch(() => {});
 
-    await cacheDel(TICKETS_CATALOG_CACHE_KEY);
+    await invalidateCatalogAndBroadcast('catalog_mutated');
 
     return res.status(201).json({
       success: true,
@@ -377,7 +387,7 @@ adminTicketSettingsRouter.put('/slots/:id', async (req: AuthRequest, res: Respon
       }
     ).catch(() => {});
 
-    await cacheDel(TICKETS_CATALOG_CACHE_KEY);
+    await invalidateCatalogAndBroadcast('catalog_mutated');
 
     return res.json({ success: true, message: `Đã cập nhật khung giờ "${newName}" (${newOpen} - ${newClose})` });
   } catch (err: any) {
@@ -400,7 +410,7 @@ adminTicketSettingsRouter.delete('/slots/:id', async (req: AuthRequest, res: Res
     const { slot_name } = findRes.rows[0];
     await pgPool.query('DELETE FROM ticket_time_slots WHERE id = $1;', [id]);
     await TicketTimeSlot.deleteOne({ slotName: slot_name }).catch(() => {});
-    await cacheDel(TICKETS_CATALOG_CACHE_KEY);
+    await invalidateCatalogAndBroadcast('catalog_mutated');
 
     return res.json({ success: true, message: `Đã xóa khung giờ "${slot_name}"` });
   } catch (err: any) {
