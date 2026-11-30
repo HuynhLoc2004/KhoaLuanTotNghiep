@@ -279,11 +279,16 @@ export const AdminTicketsPage: React.FC = () => {
     }
 
     try {
+      const cleanBenefits = (editingType?.benefits || [])
+        .map((b) => String(b).trim())
+        .filter(Boolean);
+
       if (editingType?.id) {
         await api.updateAdminTicketType(editingType.id, {
           name: editingType.name!.trim(),
           price: Number(editingType.price) || 0,
           description: editingType.description?.trim() || '',
+          benefits: cleanBenefits,
           isActive: editingType.isActive !== false,
           displayOrder: Number(editingType.displayOrder) || 1
         });
@@ -294,6 +299,7 @@ export const AdminTicketsPage: React.FC = () => {
           name: editingType!.name!.trim(),
           price: Number(editingType!.price) || 0,
           description: editingType?.description?.trim() || '',
+          benefits: cleanBenefits,
           isActive: editingType?.isActive !== false,
           displayOrder: Number(editingType?.displayOrder) || (ticketTypes.length + 1)
         });
@@ -1043,7 +1049,16 @@ export const AdminTicketsPage: React.FC = () => {
                           {t.name}
                         </td>
                         <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 600, color: 'var(--text-main)' }}>
-                          {formatVND(t.price)}
+                          {t.price <= 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+                              <span>Miễn phí</span>
+                              <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)' }}>
+                                Không cần đặt trước
+                              </span>
+                            </div>
+                          ) : (
+                            formatVND(t.price)
+                          )}
                         </td>
                         <td style={{ padding: '10px 14px', color: 'var(--text-muted)', fontSize: 12 }}>
                           {t.description || '—'}
@@ -1781,14 +1796,42 @@ export const AdminTicketsPage: React.FC = () => {
                   )}
                 </div>
 
-                {/* Hàng 3: Giá vé (có preview tiền tệ sống động) */}
+                {/* Hàng 3: Tùy chọn Miễn phí & Giá vé */}
+                <div
+                  className="admin-ticket-switch-card"
+                  onClick={() => {
+                    const currentlyFree = Number(editingType.price) === 0;
+                    setEditingType({
+                      ...editingType,
+                      price: currentlyFree ? 30000 : 0
+                    });
+                    if (typeErrors.price) setTypeErrors({ ...typeErrors, price: undefined });
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: '#F8FAFC' }}>
+                      Loại vé miễn phí (Không cần đặt trước trên web)
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 2 }}>
+                      {Number(editingType.price) === 0
+                        ? 'Khách vào cổng trực tiếp, không cần đặt vé trực tuyến'
+                        : 'Bật nếu loại vé này miễn phí (0 đ) và không cần đặt trước'}
+                    </div>
+                  </div>
+                  <div
+                    className={`admin-ticket-toggle ${Number(editingType.price) === 0 ? 'active' : ''}`}
+                  >
+                    <span className="admin-ticket-toggle-knob" />
+                  </div>
+                </div>
+
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                     <label className="admin-ticket-label" style={{ marginBottom: 0 }}>
                       <span>Giá vé (VNĐ) <strong style={{ color: '#EF4444' }}>*</strong></span>
                     </label>
                     <span style={{ fontSize: 12, fontWeight: 700, color: '#D4AF37', background: 'rgba(212, 175, 55, 0.1)', padding: '2px 8px', borderRadius: 4, border: '1px solid rgba(212, 175, 55, 0.2)' }}>
-                      = {(Number(editingType.price) || 0).toLocaleString('vi-VN')} đ
+                      {Number(editingType.price) === 0 ? 'Miễn phí (0 đ)' : `= ${(Number(editingType.price) || 0).toLocaleString('vi-VN')} đ`}
                     </span>
                   </div>
                   <input
@@ -1823,6 +1866,29 @@ export const AdminTicketsPage: React.FC = () => {
                   />
                   <span className="admin-ticket-hint-text">
                     Ghi chú hiển thị trên giao diện đặt vé để khách chọn đúng đối tượng
+                  </span>
+                </div>
+
+                {/* Hàng 4b: Quyền lợi / Mô tả nổi bật (chỉnh sửa được trên Admin) */}
+                <div>
+                  <label className="admin-ticket-label">
+                    <span>Quyền lợi / Mô tả đi kèm (mỗi dòng 1 mục)</span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={(editingType.benefits || []).join('\n')}
+                    placeholder={'Tham quan toàn bộ gian phòng di sản 360°\nThuyết minh tự động qua mã QR\nTự do trải nghiệm sa bàn và hiện vật'}
+                    onChange={(e) =>
+                      setEditingType({
+                        ...editingType,
+                        benefits: e.target.value.split('\n')
+                      })
+                    }
+                    className="admin-ticket-input"
+                    style={{ resize: 'vertical', lineHeight: 1.5 }}
+                  />
+                  <span className="admin-ticket-hint-text">
+                    Mỗi dòng sẽ hiển thị thành một thẻ quyền lợi (✓ ...) bên dưới loại vé ở trang đặt vé
                   </span>
                 </div>
 

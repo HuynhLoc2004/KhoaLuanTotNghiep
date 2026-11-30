@@ -589,32 +589,53 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
 
                             <div className="client-ticket-actions-group">
                               <div className="client-ticket-price">
-                                {formatVND(type.price)}
+                                {type.price <= 0 ? (
+                                  <span style={{ color: '#10B981' }}>Miễn phí</span>
+                                ) : (
+                                  formatVND(type.price)
+                                )}
                               </div>
 
-                              {/* Bộ tăng giảm số lượng gọn gàng */}
-                              <div className="client-ticket-stepper">
-                                <button
-                                  type="button"
-                                  className="client-ticket-stepper-btn"
-                                  onClick={() => handleQuantityChange(type.code, -1)}
-                                  disabled={qty === 0}
-                                  aria-label="Giảm số lượng"
+                              {type.price <= 0 ? (
+                                <span
+                                  style={{
+                                    padding: '6px 12px',
+                                    borderRadius: 999,
+                                    background: 'rgba(16, 185, 129, 0.12)',
+                                    border: '1px solid rgba(16, 185, 129, 0.3)',
+                                    color: '#34D399',
+                                    fontSize: '0.76rem',
+                                    fontWeight: 600,
+                                    whiteSpace: 'nowrap',
+                                  }}
                                 >
-                                  −
-                                </button>
-                                <span className="client-ticket-stepper-val">
-                                  {qty}
+                                  Không cần đặt trước
                                 </span>
-                                <button
-                                  type="button"
-                                  className="client-ticket-stepper-btn"
-                                  onClick={() => handleQuantityChange(type.code, 1)}
-                                  aria-label="Tăng số lượng"
-                                >
-                                  +
-                                </button>
-                              </div>
+                              ) : (
+                                /* Bộ tăng giảm số lượng gọn gàng */
+                                <div className="client-ticket-stepper">
+                                  <button
+                                    type="button"
+                                    className="client-ticket-stepper-btn"
+                                    onClick={() => handleQuantityChange(type.code, -1)}
+                                    disabled={qty === 0}
+                                    aria-label="Giảm số lượng"
+                                  >
+                                    −
+                                  </button>
+                                  <span className="client-ticket-stepper-val">
+                                    {qty}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="client-ticket-stepper-btn"
+                                    onClick={() => handleQuantityChange(type.code, 1)}
+                                    aria-label="Tăng số lượng"
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           </div>
                         );

@@ -6,7 +6,7 @@ import { ClientNavbar } from '../../components/client/ClientNavbar';
 import { ClientFooter } from '../../components/client/ClientFooter';
 import { InteractiveFloorPlanMap } from '../../components/client/InteractiveFloorPlanMap';
 import { API_ROOT, api } from '../../services/api';
-import { FloorPlanMap, MuseumRoom } from '../../types';
+import { FloorPlanMap, MuseumRoom, TicketTimeSlotItem, TicketTypeItem } from '../../types';
 
 interface ClientGuidePageProps {
   onNavigateHome: () => void;
@@ -63,6 +63,8 @@ export const ClientGuidePage: React.FC<ClientGuidePageProps> = ({
     return null;
   });
   const [allRooms, setAllRooms] = useState<MuseumRoom[]>([]);
+  const [ticketTypes, setTicketTypes] = useState<TicketTypeItem[]>([]);
+  const [timeSlots, setTimeSlots] = useState<TicketTimeSlotItem[]>([]);
   const [loadingFloorPlan, setLoadingFloorPlan] = useState<boolean>(() => {
     try {
       return !sessionStorage.getItem('museum_cached_floor_plan');
@@ -82,9 +84,13 @@ export const ClientGuidePage: React.FC<ClientGuidePageProps> = ({
         api.getRooms().catch((err) => {
           console.warn('[ClientGuidePage] Không tải được danh sách phòng 360°:', err);
           return [];
+        }),
+        api.getTicketCatalog().catch((err) => {
+          console.warn('[ClientGuidePage] Không tải được danh mục vé & khung giờ:', err);
+          return null;
         })
       ])
-        .then(([dataFp, dataRooms]) => {
+        .then(([dataFp, dataRooms, dataCatalog]) => {
           if (isMounted) {
             if (dataFp) {
               setFloorPlan(dataFp);
@@ -96,6 +102,10 @@ export const ClientGuidePage: React.FC<ClientGuidePageProps> = ({
             }
             if (Array.isArray(dataRooms)) {
               setAllRooms(dataRooms);
+            }
+            if (dataCatalog) {
+              setTicketTypes((dataCatalog.ticketTypes || []).filter((item) => item.isActive));
+              setTimeSlots((dataCatalog.timeSlots || []).filter((item) => item.isActive));
             }
           }
         })
@@ -302,19 +312,39 @@ export const ClientGuidePage: React.FC<ClientGuidePageProps> = ({
 
                   <div className="client-guide-essential-body">
                     <div className="client-guide-hours-display">
-                      <div className="client-guide-hour-slot">
-                        <span className="client-guide-hour-period">{t('guide.morning', 'Sáng')}</span>
-                        <strong className="client-guide-hour-time">
-                          {t(branding.guideMorningHours || '08:00 – 11:30', branding.guideMorningHours || '08:00 – 11:30')}
-                        </strong>
-                      </div>
-                      <div className="client-guide-hour-divider" />
-                      <div className="client-guide-hour-slot">
-                        <span className="client-guide-hour-period">{t('guide.afternoon', 'Chiều')}</span>
-                        <strong className="client-guide-hour-time">
-                          {t(branding.guideAfternoonHours || '13:30 – 17:00', branding.guideAfternoonHours || '13:30 – 17:00')}
-                        </strong>
-                      </div>
+                      {timeSlots.length > 0 ? (
+                        timeSlots.map((slot, idx) => {
+                          const start = slot.openTime || slot.startTime || '';
+                          const end = slot.closeTime || slot.endTime || '';
+                          const rangeText = start && end ? `${start} – ${end}` : slot.slotName;
+                          const labelText = slot.slotName.split(':')[0].trim() || slot.slotName;
+                          return (
+                            <React.Fragment key={slot.id}>
+                              {idx > 0 && <div className="client-guide-hour-divider" />}
+                              <div className="client-guide-hour-slot">
+                                <span className="client-guide-hour-period">{labelText}</span>
+                                <strong className="client-guide-hour-time">{rangeText}</strong>
+                              </div>
+                            </React.Fragment>
+                          );
+                        })
+                      ) : (
+                        <>
+                          <div className="client-guide-hour-slot">
+                            <span className="client-guide-hour-period">{t('guide.morning', 'Sáng')}</span>
+                            <strong className="client-guide-hour-time">
+                              {t(branding.guideMorningHours || '08:00 – 11:30', branding.guideMorningHours || '08:00 – 11:30')}
+                            </strong>
+                          </div>
+                          <div className="client-guide-hour-divider" />
+                          <div className="client-guide-hour-slot">
+                            <span className="client-guide-hour-period">{t('guide.afternoon', 'Chiều')}</span>
+                            <strong className="client-guide-hour-time">
+                              {t(branding.guideAfternoonHours || '13:30 – 17:00', branding.guideAfternoonHours || '13:30 – 17:00')}
+                            </strong>
+                          </div>
+                        </>
+                      )}
                     </div>
 
                     <ul className="client-guide-essential-list">
@@ -349,35 +379,53 @@ export const ClientGuidePage: React.FC<ClientGuidePageProps> = ({
 
                   <div className="client-guide-essential-body">
                     <div className="client-guide-price-rows">
-                      <div className="client-guide-price-row">
-                        <div className="client-guide-price-target">
-                          <strong>{t('guide.adult', 'Người lớn')}</strong>
-                          <span>{t('guide.adultSub', 'Khách Việt Nam & Quốc tế')}</span>
-                        </div>
-                        <div className="client-guide-price-amount">
-                          {branding.guideTicketAdult || '30.000 ₫'}
-                        </div>
-                      </div>
+                      {ticketTypes.length > 0 ? (
+                        ticketTypes.map((tt) => (
+                          <div key={tt.id} className="client-guide-price-row">
+                            <div className="client-guide-price-target">
+                              <strong>{tt.name}</strong>
+                              {tt.description && <span>{tt.description}</span>}
+                            </div>
+                            <div className="client-guide-price-amount">
+                              {tt.price <= 0
+                                ? t('guide.free', 'Miễn phí')
+                                : `${new Intl.NumberFormat('vi-VN').format(tt.price)} ₫`}
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <>
+                          <div className="client-guide-price-row">
+                            <div className="client-guide-price-target">
+                              <strong>{t('guide.adult', 'Người lớn')}</strong>
+                              <span>{t('guide.adultSub', 'Khách Việt Nam & Quốc tế')}</span>
+                            </div>
+                            <div className="client-guide-price-amount">
+                              {branding.guideTicketAdult || '30.000 ₫'}
+                            </div>
+                          </div>
 
-                      <div className="client-guide-price-row">
-                        <div className="client-guide-price-target">
-                          <strong>{t('guide.student', 'Học sinh, Sinh viên')}</strong>
-                          <span>{t('guide.studentSub', 'Xuất trình thẻ HSSV còn hạn')}</span>
-                        </div>
-                        <div className="client-guide-price-amount">
-                          {branding.guideTicketStudent || '15.000 ₫'}
-                        </div>
-                      </div>
+                          <div className="client-guide-price-row">
+                            <div className="client-guide-price-target">
+                              <strong>{t('guide.student', 'Học sinh, Sinh viên')}</strong>
+                              <span>{t('guide.studentSub', 'Xuất trình thẻ HSSV còn hạn')}</span>
+                            </div>
+                            <div className="client-guide-price-amount">
+                              {branding.guideTicketStudent || '15.000 ₫'}
+                            </div>
+                          </div>
 
-                      <div className="client-guide-price-row">
-                        <div className="client-guide-price-target">
-                          <strong>{t('guide.child', 'Trẻ em < 6 tuổi, Người cao tuổi')}</strong>
-                          <span>{t('guide.childSub', 'Người khuyết tật, diện chính sách')}</span>
-                        </div>
-                        <div className="client-guide-price-amount">
-                          {branding.guideTicketChild || t('guide.free', 'Miễn phí')}
-                        </div>
-                      </div>
+                          <div className="client-guide-price-row">
+                            <div className="client-guide-price-target">
+                              <strong>{t('guide.child', 'Trẻ em < 6 tuổi, Người cao tuổi')}</strong>
+                              <span>{t('guide.childSub', 'Người khuyết tật, diện chính sách')}</span>
+                            </div>
+                            <div className="client-guide-price-amount">
+                              {branding.guideTicketChild || t('guide.free', 'Miễn phí')}
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>

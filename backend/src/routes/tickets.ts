@@ -275,6 +275,12 @@ ticketsRouter.post('/checkout', async (req: Request, res: Response) => {
       if (!typeInfo) {
         return res.status(400).json({ success: false, message: `Loại vé không tồn tại hoặc đã ngừng mở bán: ${code}` });
       }
+      if (typeInfo.price <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: `Loại vé "${typeInfo.name}" là vé miễn phí vào cổng trực tiếp, không cần đặt trước trên website.`
+        });
+      }
 
       const itemTotal = typeInfo.price * qty;
       totalAmount += itemTotal;
