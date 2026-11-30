@@ -1350,7 +1350,7 @@ export const AdminGuideCMSPage: React.FC = () => {
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
                   {timeSlots.map((slot) => {
-                    const slotStatus = getSlotRealtimeStatus(slot, systemNow, form.guideOpeningDays, form.guideOpenDaysOfWeek, form.guideClosedDates);
+                    const slotStatus = getSlotRealtimeStatus(slot, systemNow, form.guideOpeningDays, form.guideOpenDaysOfWeek, form.guideClosedDates, timeSlots);
                     return (
                       <div
                         key={slot.id}

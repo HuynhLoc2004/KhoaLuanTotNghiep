@@ -44,14 +44,14 @@ export function formatOpenDaysLabel(days: number[]): string {
 }
 
 /**
- * Chuyển chuỗi giờ HH:mm (vd: "08:00", "13:30") sang tổng số phút từ 00:00.
+ * Chuyển chuỗi giờ HH:mm (vd: "08:00", "13:30") hoặc giờ nguyên ("8", "0") sang tổng số phút từ 00:00.
  */
 export function parseTimeToMinutes(timeStr?: string): number | null {
   if (!timeStr) return null;
-  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
+  const match = timeStr.trim().match(/^(\d{1,2})(?::(\d{2}))?$/);
   if (!match) return null;
   const hours = Number(match[1]);
-  const minutes = Number(match[2]);
+  const minutes = match[2] !== undefined ? Number(match[2]) : 0;
   if (Number.isNaN(hours) || Number.isNaN(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
     return null;
   }
@@ -130,13 +130,16 @@ export type SlotRealtimeStatus = {
 
 /**
  * Tính trạng thái Mở cửa / Đóng cửa theo thời gian thực của đồng hồ hệ thống cho từng khung giờ.
+ * Nếu truyền allSlots (hoặc museumOpenNow), chỉ cần đang nằm trong 1 buổi mở cửa thì toàn bộ các buổi đang kích hoạt
+ * trong ngày đều hiển thị "Đang mở cửa"; chỉ khi nằm ngoài mọi khung giờ (vd: nghỉ trưa, tối, ngày nghỉ) mới báo "Đang đóng cửa".
  */
 export function getSlotRealtimeStatus(
   slot: Pick<TicketTimeSlotItem, 'openTime' | 'closeTime' | 'startTime' | 'endTime' | 'isActive'>,
   now: Date = new Date(),
   openingDaysText?: string,
   openDaysOfWeek?: number[],
-  closedDates?: ClosedDateEntry[]
+  closedDates?: ClosedDateEntry[],
+  allSlots?: TicketTimeSlotItem[]
 ): SlotRealtimeStatus {
   if (slot.isActive === false) {
     return { isOpen: false, reason: 'disabled', label: 'Tạm ngưng' };
@@ -150,6 +153,20 @@ export function getSlotRealtimeStatus(
     return { isOpen: false, reason: 'closed_day', label: 'Đang đóng cửa (Ngày nghỉ)' };
   }
 
+  if (Array.isArray(allSlots) && allSlots.length > 0) {
+    const anyOpenNow = allSlots.some((s) => {
+      if (s.isActive === false) return false;
+      const sStart = parseTimeToMinutes(s.openTime || s.startTime);
+      const sEnd = parseTimeToMinutes(s.closeTime || s.endTime);
+      if (sStart === null || sEnd === null) return false;
+      const cur = now.getHours() * 60 + now.getMinutes();
+      return cur >= sStart && cur <= sEnd;
+    });
+    return anyOpenNow
+      ? { isOpen: true, reason: 'open', label: 'Đang mở cửa' }
+      : { isOpen: false, reason: 'outside_hours', label: 'Đang đóng cửa' };
+  }
+
   const startMins = parseTimeToMinutes(slot.openTime || slot.startTime);
   const endMins = parseTimeToMinutes(slot.closeTime || slot.endTime);
 
@@ -161,7 +178,7 @@ export function getSlotRealtimeStatus(
     return { isOpen: false, reason: 'outside_hours', label: 'Đang đóng cửa' };
   }
 
-  return { isOpen: true, reason: 'open', label: 'Đang mở cửa' };
+  return { isOpen: false, reason: 'outside_hours', label: 'Đang đóng cửa' };
 }
 
 /**

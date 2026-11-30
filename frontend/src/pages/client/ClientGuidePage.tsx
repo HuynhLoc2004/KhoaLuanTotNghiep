@@ -348,7 +348,7 @@ export const ClientGuidePage: React.FC<ClientGuidePageProps> = ({
                           const end = slot.closeTime || slot.endTime || '';
                           const rangeText = start && end ? `${start} – ${end}` : slot.slotName;
                           const labelText = slot.slotName.split(':')[0].trim() || slot.slotName;
-                          const slotStatus = getSlotRealtimeStatus(slot, systemNow, branding.guideOpeningDays, branding.guideOpenDaysOfWeek, branding.guideClosedDates);
+                          const slotStatus = getSlotRealtimeStatus(slot, systemNow, branding.guideOpeningDays, branding.guideOpenDaysOfWeek, branding.guideClosedDates, timeSlots);
                           return (
                             <React.Fragment key={slot.id}>
                               {idx > 0 && <div className="client-guide-hour-divider" />}

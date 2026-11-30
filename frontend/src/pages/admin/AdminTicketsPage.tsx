@@ -1239,7 +1239,7 @@ export const AdminTicketsPage: React.FC = () => {
                         </td>
                         <td style={{ padding: '10px 14px' }}>
                           {(() => {
-                            const slotStatus = getSlotRealtimeStatus(s, systemNow, branding.guideOpeningDays, branding.guideOpenDaysOfWeek, branding.guideClosedDates);
+                            const slotStatus = getSlotRealtimeStatus(s, systemNow, branding.guideOpeningDays, branding.guideOpenDaysOfWeek, branding.guideClosedDates, timeSlots);
                             const dotColor = slotStatus.isOpen ? '#22C55E' : slotStatus.reason === 'disabled' ? '#64748B' : '#F87171';
                             return (
                               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
