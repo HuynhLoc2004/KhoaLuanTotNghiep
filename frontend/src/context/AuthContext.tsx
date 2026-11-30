@@ -169,13 +169,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const [sessionNotice, setSessionNotice] = useState<{ message: string; type: 'error' | 'info' } | null>(null);
+
   // Lắng nghe sự kiện SSE cập nhật tài khoản theo thời gian thực (khóa tài khoản hoặc đổi quyền không cần refresh)
   useEffect(() => {
     const handleUserUpdated = async (e: Event) => {
       const detail = (e as CustomEvent)?.detail;
-      if (!detail || !user || detail.userId !== user.id) return;
+      if (!detail || !user) return;
 
-      if (detail.isActive === false || detail.action === 'delete') {
+      const isSameUser =
+        detail.userId === user.id ||
+        (detail.pgId && detail.pgId === user.id) ||
+        (detail.email && user.email && detail.email.toLowerCase() === user.email.toLowerCase());
+
+      if (!isSameUser) return;
+
+      if (user.role !== 'admin' && (detail.isActive === false || detail.action === 'delete')) {
+        const msg =
+          detail.action === 'delete'
+            ? 'Tài khoản của bạn đã bị quản trị viên xóa khỏi hệ thống. Phiên đăng nhập đã kết thúc.'
+            : 'Tài khoản của bạn đã bị quản trị viên tạm khóa. Hệ thống đã tự động đăng xuất.';
+        setSessionNotice({ message: msg, type: 'error' });
+        window.setTimeout(() => setSessionNotice(null), 6000);
+
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(USER_KEY);
         localStorage.removeItem('client_profile_cache');
@@ -200,6 +216,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 document.cookie = 'museum_admin_bypass=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
               }
             }
+            setSessionNotice({ message: 'Quyền tài khoản của bạn vừa được quản trị viên cập nhật.', type: 'info' });
+            window.setTimeout(() => setSessionNotice(null), 4500);
           }
         } catch {}
       }
@@ -222,6 +240,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }}
     >
       {children}
+      {sessionNotice && (
+        <div
+          role="alert"
+          style={{
+            position: 'fixed',
+            top: 20,
+            right: 20,
+            zIndex: 99999,
+            maxWidth: 420,
+            padding: '12px 16px',
+            borderRadius: 10,
+            background: '#18181B',
+            border: sessionNotice.type === 'error' ? '1px solid rgba(217, 83, 79, 0.55)' : '1px solid rgba(76, 175, 80, 0.55)',
+            boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
+            color: '#F8FAFC',
+            fontSize: 13.5,
+            lineHeight: 1.45,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12
+          }}
+        >
+          <span style={{ color: sessionNotice.type === 'error' ? '#D9534F' : '#4CAF50', fontWeight: 600 }}>
+            {sessionNotice.message}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSessionNotice(null)}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#94A3B8',
+              cursor: 'pointer',
+              fontSize: 16,
+              lineHeight: 1,
+              padding: 2
+            }}
+            aria-label="Đóng thông báo"
+          >
+            ×
+          </button>
+        </div>
+      )}
     </AuthContext.Provider>
   );
 };

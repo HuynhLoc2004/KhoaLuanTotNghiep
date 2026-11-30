@@ -377,6 +377,8 @@ usersRouter.put('/:id', async (req: AuthRequest, res: Response) => {
       broadcastRealtimeEvent('users_updated', {
         action: 'update',
         userId: user._id.toString(),
+        pgId: (user as any).id || undefined,
+        email: user.email,
         role: user.role,
         isActive: user.isActive
       });
@@ -442,6 +444,8 @@ usersRouter.patch('/:id/status', async (req: AuthRequest, res: Response) => {
       broadcastRealtimeEvent('users_updated', {
         action: 'status',
         userId: user._id.toString(),
+        pgId: (user as any).id || undefined,
+        email: user.email,
         role: user.role,
         isActive: user.isActive
       });
@@ -494,6 +498,8 @@ usersRouter.delete('/:id', async (req: AuthRequest, res: Response) => {
       broadcastRealtimeEvent('users_updated', {
         action: 'delete',
         userId: user._id.toString(),
+        pgId: (user as any).id || undefined,
+        email: user.email,
         isActive: false
       });
     } catch {}
