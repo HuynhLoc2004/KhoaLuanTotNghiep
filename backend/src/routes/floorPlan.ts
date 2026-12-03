@@ -1,9 +1,11 @@
 import { Router, Request, Response } from 'express';
+import { performance } from 'perf_hooks';
 import mongoose from 'mongoose';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { FloorPlanMapModel, FloorPlanNavSettingModel, FloorPlanNavLogModel } from '../models/FloorPlanMap.js';
+import { SystemLogModel } from '../models/SystemLog.js';
 import { RoomModel } from '../models/Room.js';
 import { analyzeFloorPlanImage } from '../services/floorPlanAnalyzer.js';
 import { uploadToCloudinary } from '../services/cloudinary.js';
@@ -787,9 +789,12 @@ floorPlanRouter.post('/navigate', async (req: Request, res: Response) => {
     }
 
     // 2. Ưu tiên 1: Chạy mô-đun AI Navigation bằng Python Worker
+    const tTotalStart = performance.now();
+    const tAlgoStart = performance.now();
     let pathResult: any = null;
     let steps: any[] = [];
     let summary: string = '';
+    let navEngine = 'Python Topology Worker (Dijkstra)';
 
     const pyNav = await runPythonFloorPlanNavigator(resolvedStartId, resolvedEndId, lang);
     if (pyNav && pyNav.steps && pyNav.steps.length > 0) {
@@ -803,6 +808,7 @@ floorPlanRouter.post('/navigate', async (req: Request, res: Response) => {
       summary = pyNav.voiceNarration;
     } else {
       // Ưu tiên 2: Dự phòng bằng TypeScript Topological Dijkstra Engine
+      navEngine = 'TypeScript Dijkstra Engine';
       const tsPathResult = findShortestPath(map as any, resolvedStartId, resolvedEndId);
       if (!tsPathResult) {
         return res.status(404).json({
@@ -821,14 +827,54 @@ floorPlanRouter.post('/navigate', async (req: Request, res: Response) => {
       steps = localized.steps;
       summary = localized.summary;
     }
+    const algoDurationMs = Number((performance.now() - tAlgoStart).toFixed(2));
 
     // 4. Sinh file âm thanh thuyết minh chỉ đường Voice AI
+    const tTtsStart = performance.now();
     let audioUrl = '';
     try {
       audioUrl = await generateNavTtsAudio(summary, lang);
     } catch (ttsErr: any) {
       console.warn('[FloorPlanRoute Navigate TTS Warning]:', ttsErr.message);
     }
+    const ttsDurationMs = Number((performance.now() - tTtsStart).toFixed(2));
+    const totalDurationMs = Number((performance.now() - tTotalStart).toFixed(2));
+
+    const nodeCount = Array.isArray(map.nodes) ? map.nodes.length : 0;
+    const edgeCount = Array.isArray(map.edges) ? map.edges.length : 0;
+    console.log(
+      `\n==================== [BENCHMARK FLOOR_PLAN] ====================\n` +
+        `  Tác vụ         : Tìm đường ngắn nhất (${startNode.name} -> ${endNode.name})\n` +
+        `  Đồ thị sơ đồ   : ${nodeCount} điểm phòng / ${edgeCount} lối kết nối\n` +
+        `  Engine         : ${navEngine}\n` +
+        `  Lộ trình       : ${steps.length} chặng (~${Math.round(pathResult.totalDistance)} m)\n` +
+        `  TG tìm đường   : ${algoDurationMs} ms\n` +
+        `  TG tạo Voice   : ${ttsDurationMs} ms (${lang.toUpperCase()})\n` +
+        `  Tổng xử lý API : ${totalDurationMs} ms\n` +
+        `================================================================\n`
+    );
+
+    void SystemLogModel.create({
+      level: 'SUCCESS',
+      module: 'SYSTEM',
+      action: 'BENCHMARK_FLOORPLAN_NAVIGATE',
+      message: `[BENCHMARK] Tìm đường ${startNode.name} -> ${endNode.name} | ${navEngine} | ${algoDurationMs}ms | Voice ${ttsDurationMs}ms | Total ${totalDurationMs}ms`,
+      durationMs: Math.round(totalDurationMs),
+      details: {
+        startNodeName: startNode.name,
+        endNodeName: endNode.name,
+        nodeCount,
+        edgeCount,
+        navEngine,
+        stepsCount: steps.length,
+        totalDistance: pathResult.totalDistance,
+        algoDurationMs,
+        ttsDurationMs,
+        totalDurationMs,
+        lang
+      },
+      tags: ['benchmark', 'floorplan', 'dijkstra']
+    }).catch(() => {});
 
     // 5. Lưu vết nhật ký tìm đường vào PostgreSQL & MongoDB (Dữ liệu thật 100%)
     const navLogData = {
@@ -865,7 +911,12 @@ floorPlanRouter.post('/navigate', async (req: Request, res: Response) => {
         estimatedMinutes: Math.max(1, Math.round(pathResult.totalDistance / 20)),
         instructionSummary: summary,
         audioUrl,
-        lang
+        lang,
+        timingMs: {
+          algorithmMs: algoDurationMs,
+          ttsMs: ttsDurationMs,
+          totalMs: totalDurationMs
+        }
       }
     });
   } catch (error: any) {
