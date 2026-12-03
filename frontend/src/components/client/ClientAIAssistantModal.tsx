@@ -70,31 +70,42 @@ export const ClientAIAssistantModal: React.FC<ClientAIAssistantModalProps> = ({
   const chatStreamRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Khóa cuộn trang nền hoàn toàn khi mở modal (chuẩn iOS Safari & Android mobile chống giật viewport)
+  // Chỉ khóa cuộn trang nền trên mobile (<= 768px) để tránh giật bàn phím ảo;
+  // trên desktop ô chat là widget nổi góc phải nên không khóa body.
+  // Khi mở khóa luôn khôi phục vị trí cuộn tức thì (tránh scroll-behavior: smooth cuộn từ đầu trang xuống).
   useEffect(() => {
-    if (isOpen) {
-      const scrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop;
-      const originalPosition = document.body.style.position;
-      const originalTop = document.body.style.top;
-      const originalWidth = document.body.style.width;
-      const originalOverflow = document.body.style.overflow;
-      const originalTouchAction = document.body.style.touchAction;
+    if (!isOpen || typeof window === 'undefined') return;
+    if (window.innerWidth > 768) return;
 
-      document.body.style.position = 'fixed';
-      document.body.style.top = `-${scrollY}px`;
-      document.body.style.width = '100%';
-      document.body.style.overflow = 'hidden';
-      document.body.style.touchAction = 'none';
+    const scrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop;
+    const originalPosition = document.body.style.position;
+    const originalTop = document.body.style.top;
+    const originalWidth = document.body.style.width;
+    const originalOverflow = document.body.style.overflow;
+    const originalTouchAction = document.body.style.touchAction;
 
-      return () => {
-        document.body.style.position = originalPosition;
-        document.body.style.top = originalTop;
-        document.body.style.width = originalWidth;
-        document.body.style.overflow = originalOverflow;
-        document.body.style.touchAction = originalTouchAction;
-        window.scrollTo(0, scrollY);
-      };
-    }
+    document.body.style.position = 'fixed';
+    document.body.style.top = `-${scrollY}px`;
+    document.body.style.width = '100%';
+    document.body.style.overflow = 'hidden';
+    document.body.style.touchAction = 'none';
+
+    return () => {
+      const rootEl = document.documentElement;
+      const prevScrollBehavior = rootEl.style.scrollBehavior;
+      rootEl.style.scrollBehavior = 'auto';
+
+      document.body.style.position = originalPosition;
+      document.body.style.top = originalTop;
+      document.body.style.width = originalWidth;
+      document.body.style.overflow = originalOverflow;
+      document.body.style.touchAction = originalTouchAction;
+      window.scrollTo({ top: scrollY, left: 0, behavior: 'instant' as ScrollBehavior });
+
+      requestAnimationFrame(() => {
+        rootEl.style.scrollBehavior = prevScrollBehavior;
+      });
+    };
   }, [isOpen]);
 
   // Đồng bộ chiều cao theo bàn phím ảo trên thiết bị di động (Visual Viewport API)

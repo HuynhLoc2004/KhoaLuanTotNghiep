@@ -951,46 +951,6 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
               initialPitch={currentRoom.initialView?.pitch ?? 0}
               initialYaw={currentRoom.initialView?.yaw ?? 0}
               initialHfov={currentRoom.initialView?.fov ? Math.min(currentRoom.initialView.fov, 100) : 100}
-              extraBottomContent={
-                !isArtifactsSidebarOpen && (
-                  <button
-                    type="button"
-                    onClick={() => setIsArtifactsSidebarOpen(true)}
-                    className="client-tour-artifacts-reopen-btn"
-                    title="Mở danh sách cổ vật trưng bày trong gian phòng này"
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      padding: '4px 6px',
-                      color: '#F8FAFC',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      outline: 'none',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    <Box size={14} style={{ color: '#D4A86A', flexShrink: 0 }} />
-                    <span className="artifacts-btn-reopen-text">Cổ vật trong phòng</span>
-                    <span
-                      style={{
-                        fontSize: '10.5px',
-                        fontWeight: 800,
-                        padding: '1px 6px',
-                        borderRadius: 10,
-                        background: '#D4A86A',
-                        color: '#000',
-                        flexShrink: 0
-                      }}
-                    >
-                      {matchingArtifacts.length}
-                    </span>
-                  </button>
-                )
-              }
             />
           )}
         </div>
@@ -1041,29 +1001,6 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
           </div>
         )}
       </div>
-
-      {/* NÚT NỔI Ở ĐÁY KHI KHUNG CỔ VẬT ĐANG THU GỌN (CHO CẢ MOBILE VÀ DESKTOP) */}
-      {!isArtifactsSidebarOpen && (
-        <div className="client-tour-bottom-reopen-dock">
-          <button
-            type="button"
-            onClick={() => setIsArtifactsSidebarOpen(true)}
-            className="client-tour-bottom-dock-btn"
-            title={t('tour.openArtifactsList', 'Mở danh sách cổ vật trưng bày')}
-          >
-            <div className="dock-icon-circle">
-              <Box size={15} />
-            </div>
-            <span className="dock-label-text">
-              {t('tour.artifactsInRoom', 'Cổ vật trong phòng')}
-            </span>
-            <span className="dock-count-badge">
-              {matchingArtifacts.length}
-            </span>
-            <ChevronUp size={15} className="dock-chevron-indicator" />
-          </button>
-        </div>
-      )}
 
       {/* LỚP PHỦ MỜ NỀN CHO MOBILE KHI MỞ DANH SÁCH CỔ VẬT (CHẠM VÀO ĐỂ ĐÓNG NGAY) */}
       {isArtifactsSidebarOpen && isMobileScreen && (
