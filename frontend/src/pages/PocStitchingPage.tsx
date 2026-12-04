@@ -483,8 +483,10 @@ export const PocStitchingPage: React.FC = () => {
         throw new Error(json.message || 'Lỗi phân tích chất lượng ảnh');
       }
 
-      // Cập nhật kết quả thẩm định cho frame (luôn đạt chuẩn)
+      // Cập nhật kết quả thẩm định thực tế từ Python OpenCV/SIFT
       const serverEval = json.data?.evaluation || {};
+      const isPassed = serverEval.passed !== false && serverEval.checks?.overlap?.passed !== false;
+      const evalMessage = serverEval.feedback || serverEval.message || (isPassed ? 'Góc phòng đạt chuẩn, sẵn sàng để tạo căn phòng.' : 'Ảnh không đạt chuẩn hoặc bị lệch.');
       setVerifiedFrames((prev) =>
         prev.map((item) =>
           item.id === frameId
@@ -494,14 +496,18 @@ export const PocStitchingPage: React.FC = () => {
               serverPath: json.data.serverPath,
               evaluation: {
                 ...serverEval,
-                passed: true,
-                score: serverEval.score || 98,
-                message: serverEval.feedback || serverEval.message || 'Góc phòng đạt chuẩn, sẵn sàng để tạo căn phòng.'
+                passed: isPassed,
+                score: serverEval.score ?? (isPassed ? 95 : 30),
+                message: evalMessage
               }
             }
             : item
         )
       );
+      if (!isPassed) {
+        setErrorMsg(evalMessage);
+        showToast(evalMessage, 'error');
+      }
     } catch (err: any) {
       console.warn('[Verify Frame Note]:', err);
       setVerifiedFrames((prev) =>
@@ -554,36 +560,86 @@ export const PocStitchingPage: React.FC = () => {
     await verifyFrameSequence(files, 'album');
   };
 
+  // Kiểm tra lại độ khớp chồng lấn giữa các ảnh liền kề sau khi đảo/sắp xếp/xóa
+  const reverifySequenceOverlap = async (framesList: VerifiedFrame[]) => {
+    if (framesList.length === 0 || framesList.length > 16) return;
+    if (!framesList.every((f) => f.serverPath)) return;
+
+    const updated = [...framesList];
+    let firstFailMsg: string | null = null;
+
+    for (let i = 0; i < updated.length; i++) {
+      const curr = updated[i];
+      const prev = i > 0 ? updated[i - 1] : undefined;
+      try {
+        const res = await fetch(`${API_BASE}/stitch/verify-pair`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filePath: curr.serverPath,
+            prevFilePath: prev?.serverPath || ''
+          })
+        });
+        const json = await res.json();
+        if (json.success && json.data?.evaluation) {
+          const ev = json.data.evaluation;
+          const isPassed = ev.passed !== false && ev.checks?.overlap?.passed !== false;
+          const msg = ev.feedback || ev.message || (isPassed ? 'Góc phòng đạt chuẩn' : 'Ảnh bị lệch hoặc không khớp');
+          updated[i] = {
+            ...curr,
+            isVerifying: false,
+            evaluation: {
+              ...ev,
+              passed: isPassed,
+              score: ev.score ?? (isPassed ? 95 : 30),
+              message: msg
+            }
+          };
+          if (!isPassed && !firstFailMsg) {
+            firstFailMsg = `Góc nhìn ${i + 1}: ${msg}`;
+          }
+        }
+      } catch (_) {}
+    }
+
+    setVerifiedFrames(updated);
+    setErrorMsg(firstFailMsg);
+    if (firstFailMsg) {
+      showToast(firstFailMsg, 'error');
+    }
+  };
+
   // Đảo ngược chuỗi ảnh (hỗ trợ trường hợp người chụp đi ngược chiều kim đồng hồ)
   const handleReverseFrames = () => {
-    setVerifiedFrames((prev) => [...prev].reverse());
-    showToast('Đã đảo ngược thứ tự chuỗi ảnh 180°', 'info');
+    const reversed = [...verifiedFrames].reverse();
+    setVerifiedFrames(reversed);
+    showToast('Đã đảo ngược thứ tự chuỗi ảnh 180°, đang kiểm tra lại độ khớp...', 'info');
+    void reverifySequenceOverlap(reversed);
   };
 
   // Sắp xếp lại theo thời điểm chụp
   const handleSortByTime = () => {
-    setVerifiedFrames((prev) =>
-      [...prev].sort((a, b) => {
-        if (Math.abs(a.file.lastModified - b.file.lastModified) > 500) {
-          return a.file.lastModified - b.file.lastModified;
-        }
-        return a.file.name.localeCompare(b.file.name, undefined, { numeric: true, sensitivity: 'base' });
-      })
-    );
-    showToast('Đã sắp xếp lại chuỗi ảnh theo thời gian bấm máy', 'info');
+    const sorted = [...verifiedFrames].sort((a, b) => {
+      if (Math.abs(a.file.lastModified - b.file.lastModified) > 500) {
+        return a.file.lastModified - b.file.lastModified;
+      }
+      return a.file.name.localeCompare(b.file.name, undefined, { numeric: true, sensitivity: 'base' });
+    });
+    setVerifiedFrames(sorted);
+    showToast('Đã sắp xếp lại chuỗi ảnh theo thời gian bấm máy, đang kiểm tra lại độ khớp...', 'info');
+    void reverifySequenceOverlap(sorted);
   };
 
   // Di chuyển ảnh sang trái hoặc phải
   const handleMoveFrame = (idx: number, dir: -1 | 1) => {
     const targetIdx = idx + dir;
     if (targetIdx < 0 || targetIdx >= verifiedFrames.length) return;
-    setVerifiedFrames((prev) => {
-      const next = [...prev];
-      const temp = next[idx];
-      next[idx] = next[targetIdx];
-      next[targetIdx] = temp;
-      return next;
-    });
+    const next = [...verifiedFrames];
+    const temp = next[idx];
+    next[idx] = next[targetIdx];
+    next[targetIdx] = temp;
+    setVerifiedFrames(next);
+    void reverifySequenceOverlap(next);
   };
 
   // Ảnh chụp bằng webcam máy tính đi qua đúng quy trình thẩm định như ảnh album
@@ -651,6 +707,9 @@ export const PocStitchingPage: React.FC = () => {
         const json = await res.json();
         if (json.success && json.data) {
           prevServerPath = json.data.serverPath;
+          const serverEval = json.data.evaluation || {};
+          const isPassed = serverEval.passed !== false && serverEval.checks?.overlap?.passed !== false;
+          const evalMsg = serverEval.feedback || serverEval.message || (isPassed ? 'Góc phòng đạt chuẩn' : 'Ảnh không đạt chuẩn hoặc bị lệch');
           setVerifiedFrames((prev) =>
             prev.map((item) =>
               item.id === frameId
@@ -659,15 +718,20 @@ export const PocStitchingPage: React.FC = () => {
                   isVerifying: false,
                   serverPath: json.data.serverPath,
                   evaluation: {
-                    ...(json.data.evaluation || {}),
-                    passed: true,
-                    score: json.data?.evaluation?.score || 98,
-                    message: json.data?.evaluation?.feedback || 'Góc phòng đạt chuẩn'
+                    ...serverEval,
+                    passed: isPassed,
+                    score: serverEval.score ?? (isPassed ? 95 : 30),
+                    message: evalMsg
                   }
                 }
                 : item
             )
           );
+          if (!isPassed) {
+            const failNote = `Góc nhìn ${i + 1}: ${evalMsg}`;
+            setErrorMsg(failNote);
+            showToast(failNote, 'error');
+          }
         } else {
           setVerifiedFrames((prev) =>
             prev.map((item) =>
@@ -718,11 +782,15 @@ export const PocStitchingPage: React.FC = () => {
 
   // Xóa 1 frame đã chụp
   const handleRemoveVerifiedFrame = (id: string) => {
-    setVerifiedFrames((prev) => {
-      const target = prev.find((f) => f.id === id);
-      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
-      return prev.filter((f) => f.id !== id);
-    });
+    const target = verifiedFrames.find((f) => f.id === id);
+    if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+    const remaining = verifiedFrames.filter((f) => f.id !== id);
+    setVerifiedFrames(remaining);
+    if (remaining.length > 0) {
+      void reverifySequenceOverlap(remaining);
+    } else {
+      setErrorMsg(null);
+    }
   };
 
   // Xóa danh sách ảnh đã nạp
@@ -1115,6 +1183,26 @@ export const PocStitchingPage: React.FC = () => {
 
     if (totalCount < 1) {
       setErrorMsg('Vui lòng chọn hoặc chụp ít nhất 1 góc ảnh trong căn phòng.');
+      return;
+    }
+
+    if (framesToStitch.some((f) => f.isVerifying)) {
+      const waitMsg = 'Hệ thống đang kiểm tra chất lượng và độ khớp các ảnh, vui lòng đợi giây lát.';
+      setErrorMsg(waitMsg);
+      showToast(waitMsg, 'warning');
+      return;
+    }
+
+    const failedEntries = framesToStitch
+      .map((f, idx) => ({ f, idx }))
+      .filter(({ f }) => f.evaluation?.passed === false);
+
+    if (failedEntries.length > 0) {
+      const firstFail = failedEntries[0];
+      const reason = firstFail.f.evaluation?.message || 'Ảnh bị lệch hoặc không khớp vùng giao thoa với ảnh trước.';
+      const blockMsg = `Không thể tạo không gian: Góc nhìn ${firstFail.idx + 1} ${reason.charAt(0).toLowerCase() + reason.slice(1)} Vui lòng xóa ảnh lỗi hoặc sắp xếp lại đúng thứ tự.`;
+      setErrorMsg(blockMsg);
+      showToast(blockMsg, 'error');
       return;
     }
 
@@ -1640,16 +1728,34 @@ export const PocStitchingPage: React.FC = () => {
                     </button>
 
                     {/* Thanh tóm tắt số lượng ảnh phòng đã nạp */}
-                    {totalFrames > 0 && (
+                    {totalFrames > 0 && (() => {
+                      const failedFrames = verifiedFrames.filter((f) => !f.isVerifying && f.evaluation?.passed === false);
+                      const verifyingFramesCount = verifiedFrames.filter((f) => f.isVerifying).length;
+                      const validFramesCount = Math.max(0, totalFrames - failedFrames.length - verifyingFramesCount);
+                      const hasFailures = failedFrames.length > 0;
+                      const isCheckingAll = verifyingFramesCount > 0;
+                      const passPct = totalFrames > 0 ? Math.round((validFramesCount / totalFrames) * 100) : 100;
+
+                      return (
                       <div className="studio-frame-summary">
                         <div className="studio-frame-summary-header">
                           <span className="studio-frame-summary-count">
                             Đã nạp: <strong>{totalFrames}</strong> ảnh góc phòng
                           </span>
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                            <span className="badge badge-success" style={{ fontSize: '11px' }}>
-                              {totalFrames} góc ảnh hợp lệ (100% đạt chuẩn)
-                            </span>
+                            {isCheckingAll ? (
+                              <span className="badge" style={{ fontSize: '11px', backgroundColor: 'rgba(212, 168, 106, 0.18)', color: 'var(--accent-gold, #d4a86a)' }}>
+                                Đang kiểm tra độ nét & độ khớp ({verifyingFramesCount})...
+                              </span>
+                            ) : hasFailures ? (
+                              <span className="badge" style={{ fontSize: '11px', backgroundColor: 'rgba(239, 68, 68, 0.18)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.4)' }}>
+                                {failedFrames.length} ảnh bị lệch/lỗi ({validFramesCount}/{totalFrames} đạt chuẩn)
+                              </span>
+                            ) : (
+                              <span className="badge badge-success" style={{ fontSize: '11px' }}>
+                                {totalFrames} góc ảnh hợp lệ (100% đạt chuẩn)
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -1657,19 +1763,27 @@ export const PocStitchingPage: React.FC = () => {
                         <div className="studio-frame-progress-bar">
                           <div
                             className="studio-frame-progress-fill"
-                            style={{ width: '100%', backgroundColor: 'var(--success)' }}
+                            style={{
+                              width: `${hasFailures ? Math.max(15, passPct) : 100}%`,
+                              backgroundColor: hasFailures ? '#ef4444' : isCheckingAll ? 'var(--accent-gold, #d4a86a)' : 'var(--success)'
+                            }}
                           />
                         </div>
-                        <div className="studio-frame-progress-hint" style={{ color: 'var(--success)' }}>
-                          <Check size={14} />
+                        <div className="studio-frame-progress-hint" style={{ color: hasFailures ? '#ef4444' : isCheckingAll ? 'var(--accent-gold, #d4a86a)' : 'var(--success)' }}>
+                          {hasFailures ? <AlertTriangle size={14} /> : isCheckingAll ? <Loader2 size={14} className="spin" /> : <Check size={14} />}
                           <span>
-                            {totalFrames === 1
-                              ? 'Đã nạp 1 góc ảnh phòng — Sẵn sàng tạo căn phòng di sản.'
-                              : `Đã nạp ${totalFrames} góc ảnh phòng — Sẵn sàng hòa trộn tạo căn phòng di sản.`}
+                            {isCheckingAll
+                              ? 'Đang phân tích chất lượng và độ khớp vùng giao thoa giữa các góc ảnh...'
+                              : hasFailures
+                                ? `Phát hiện ${failedFrames.length} ảnh bị lệch góc hoặc không đạt chuẩn. Vui lòng xóa ảnh viền đỏ hoặc sắp xếp lại thứ tự.`
+                                : totalFrames === 1
+                                  ? 'Đã nạp 1 góc ảnh phòng — Sẵn sàng tạo căn phòng di sản.'
+                                  : `Đã nạp ${totalFrames} góc ảnh phòng — Sẵn sàng hòa trộn tạo căn phòng di sản.`}
                           </span>
                         </div>
                       </div>
-                    )}
+                      );
+                    })()}
 
                     {/* Thanh công cụ quản lý chuỗi ảnh góc quay */}
                     {totalFrames > 0 && (
@@ -1720,10 +1834,13 @@ export const PocStitchingPage: React.FC = () => {
                     {verifiedFrames.length > 0 && (
                       <div className="studio-frame-grid">
                         {verifiedFrames.map((frame, idx) => {
-                          const state = frame.isVerifying ? 'checking' : 'passed';
+                          const isFailed = !frame.isVerifying && frame.evaluation?.passed === false;
+                          const state = frame.isVerifying ? 'checking' : isFailed ? 'failed' : 'passed';
                           const statusText = frame.isVerifying
                             ? 'Đang kiểm tra ảnh...'
-                            : `Góc nhìn ${idx + 1} đạt chuẩn, sẵn sàng để tạo căn phòng.`;
+                            : isFailed
+                              ? (frame.evaluation?.message || `Góc nhìn ${idx + 1} bị lệch hoặc không đạt chuẩn.`)
+                              : (frame.evaluation?.message || `Góc nhìn ${idx + 1} đạt chuẩn, sẵn sàng để tạo căn phòng.`);
                           return (
                               <div
                                 key={frame.id}
@@ -1757,6 +1874,30 @@ export const PocStitchingPage: React.FC = () => {
                               {frame.isVerifying && (
                                 <span className="studio-frame-checking">
                                   <Loader2 size={13} className="spin" />
+                                </span>
+                              )}
+
+                              {!frame.isVerifying && frame.evaluation?.passed === false && (
+                                <span
+                                  style={{
+                                    position: 'absolute',
+                                    bottom: 4,
+                                    right: 4,
+                                    zIndex: 4,
+                                    backgroundColor: 'rgba(220, 38, 38, 0.92)',
+                                    color: '#fff',
+                                    fontSize: '10px',
+                                    fontWeight: 700,
+                                    padding: '2px 5px',
+                                    borderRadius: '4px',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 3
+                                  }}
+                                  title={frame.evaluation?.message || 'Ảnh bị lệch hoặc không đạt chuẩn'}
+                                >
+                                  <AlertTriangle size={10} />
+                                  <span>Lệch/Lỗi</span>
                                 </span>
                               )}
 
