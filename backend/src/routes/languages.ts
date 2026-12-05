@@ -5,11 +5,7 @@ import { Language, DEFAULT_LANGUAGES, seedDefaultLanguages } from '../models/Lan
 import { cacheGet, cacheSet, cacheDel } from '../services/redis.js';
 import { pgPool, logAudit } from '../db/postgres.js';
 import { pgUpsertLanguage } from '../db/syncEngine.js';
-import {
-  startLanguageSyncJob,
-  getLanguageSyncStatus,
-  synthesizeStaticMp3File
-} from '../services/voiceTranslationSync.js';
+import { synthesizeStaticMp3File } from '../services/voiceTranslationSync.js';
 
 export const languagesRouter = Router();
 
@@ -568,15 +564,26 @@ languagesRouter.post('/', async (req: Request, res: Response) => {
     // Invalidate Redis cache
     await cacheDel(CACHE_KEY_ACTIVE_LANGUAGES);
 
-    let syncStatus = null;
+    // Pre-warm gói từ điển UI vào Redis cache (chỉ đồng bộ UI, không tự tạo file Voice MP3)
     if (Boolean(isActive) && cleanCode !== 'vi') {
-      syncStatus = startLanguageSyncJob(cleanCode, translateTextWithNMT, applyHeritageGlossary, false);
+      void (async () => {
+        try {
+          const cacheKey = `cache:bundle:${cleanCode}`;
+          const cached = await cacheGet<Record<string, string>>(cacheKey);
+          if (!cached) {
+            const entries = Object.entries(BASE_UI_BUNDLE);
+            const translatedMap = await translateMultipleTexts(entries.map(([, v]) => v), cleanCode);
+            const bundle: Record<string, string> = {};
+            for (const [k, v] of entries) bundle[k] = translatedMap[v] || v;
+            await cacheSet(cacheKey, bundle, 7 * 24 * 3600);
+          }
+        } catch (_) {}
+      })();
     }
 
     res.status(201).json({
       success: true,
       data: newLang,
-      syncStatus,
       message: `Đã thêm ngôn ngữ "${nativeName}" thành công`
     });
   } catch (err: any) {
@@ -626,15 +633,26 @@ languagesRouter.put('/:code', async (req: Request, res: Response) => {
     // Invalidate cache
     await cacheDel(CACHE_KEY_ACTIVE_LANGUAGES);
 
-    let syncStatus = null;
+    // Pre-warm gói từ điển UI vào Redis cache khi bật ngôn ngữ (chỉ đồng bộ UI, không tự tạo file Voice MP3)
     if (!wasActive && lang.isActive && cleanCode !== 'vi') {
-      syncStatus = startLanguageSyncJob(cleanCode, translateTextWithNMT, applyHeritageGlossary, false);
+      void (async () => {
+        try {
+          const cacheKey = `cache:bundle:${cleanCode}`;
+          const cached = await cacheGet<Record<string, string>>(cacheKey);
+          if (!cached) {
+            const entries = Object.entries(BASE_UI_BUNDLE);
+            const translatedMap = await translateMultipleTexts(entries.map(([, v]) => v), cleanCode);
+            const bundle: Record<string, string> = {};
+            for (const [k, v] of entries) bundle[k] = translatedMap[v] || v;
+            await cacheSet(cacheKey, bundle, 7 * 24 * 3600);
+          }
+        } catch (_) {}
+      })();
     }
 
     res.json({
       success: true,
       data: lang,
-      syncStatus,
       message: `Đã cập nhật ngôn ngữ "${lang.nativeName}" thành công`
     });
   } catch (err: any) {
@@ -955,30 +973,36 @@ languagesRouter.post('/generate-tts', async (req: Request, res: Response) => {
 
 /**
  * POST /api/languages/:code/sync
- * Kích hoạt đồng bộ dịch NMT + Heritage Glossary và sinh file .MP3 Voice AI cho toàn bộ phòng & cổ vật
+ * Đồng bộ & làm mới cache gói từ điển UI cho một ngôn ngữ (không tự tạo file Voice MP3)
  */
 languagesRouter.post('/:code/sync', async (req: Request, res: Response) => {
   try {
     const cleanCode = String(req.params.code).toLowerCase().trim();
-    const force = Boolean(req.body?.force);
     const lang = await Language.findOne({ code: cleanCode });
     if (!lang) {
       return res.status(404).json({ success: false, message: `Không tìm thấy ngôn ngữ "${cleanCode}"` });
     }
-    const progress = startLanguageSyncJob(cleanCode, translateTextWithNMT, applyHeritageGlossary, force);
-    res.json({ success: true, data: progress });
+    if (cleanCode === 'vi') {
+      return res.json({ success: true, data: { langCode: 'vi', status: 'completed', message: 'Tiếng Việt là ngôn ngữ gốc.' } });
+    }
+    const entries = Object.entries(BASE_UI_BUNDLE);
+    const translatedMap = await translateMultipleTexts(entries.map(([, v]) => v), cleanCode);
+    const bundle: Record<string, string> = {};
+    for (const [k, v] of entries) bundle[k] = translatedMap[v] || v;
+    await cacheSet(`cache:bundle:${cleanCode}`, bundle, 7 * 24 * 3600);
+    res.json({
+      success: true,
+      data: {
+        langCode: cleanCode,
+        status: 'completed',
+        total: entries.length,
+        completed: entries.length,
+        message: `Đã đồng bộ ${entries.length} cụm từ UI cho [${cleanCode.toUpperCase()}].`
+      }
+    });
   } catch (err: any) {
-    res.status(500).json({ success: false, message: 'Lỗi khởi chạy đồng bộ ngôn ngữ: ' + err.message });
+    res.status(500).json({ success: false, message: 'Lỗi đồng bộ từ điển UI: ' + err.message });
   }
-});
-
-/**
- * GET /api/languages/:code/sync-status
- * Lấy tiến độ đồng bộ dịch & Voice AI của một ngôn ngữ
- */
-languagesRouter.get('/:code/sync-status', async (req: Request, res: Response) => {
-  const cleanCode = String(req.params.code).toLowerCase().trim();
-  res.json({ success: true, data: getLanguageSyncStatus(cleanCode) });
 });
 
 /**
