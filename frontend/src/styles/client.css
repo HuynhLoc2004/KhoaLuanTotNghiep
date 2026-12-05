@@ -417,7 +417,7 @@ html {
   flex: 1 1 auto;
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .client-nav-menu {
@@ -428,9 +428,7 @@ html {
   margin: 0;
   padding: 3px 5px;
   max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  overflow: visible;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--c-radius-pill);
@@ -438,20 +436,19 @@ html {
   -webkit-backdrop-filter: blur(14px);
 }
 
-.client-nav-menu::-webkit-scrollbar {
-  display: none;
-}
-
 .client-nav-link {
   color: rgba(255, 255, 255, 0.85);
   text-decoration: none;
-  font-size: clamp(0.76rem, 0.88vw, 0.84rem);
+  font-size: clamp(0.75rem, 0.85vw, 0.84rem);
   font-weight: 500;
-  padding: 6px clamp(6px, 0.85vw, 13px);
+  padding: 6px clamp(6px, 0.78vw, 12px);
   border-radius: var(--c-radius-pill);
   transition: var(--c-transition);
   display: inline-flex;
   align-items: center;
+  max-width: 168px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
