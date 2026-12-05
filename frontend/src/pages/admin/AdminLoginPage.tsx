@@ -10,18 +10,40 @@ import {
   Loader2,
   Lock,
   ArrowLeft,
-  ShieldCheck
+  ShieldCheck,
+  ShieldAlert,
+  LogOut,
+  User
 } from 'lucide-react';
 
 interface AdminLoginPageProps {
   onBackToHome?: () => void;
+  onBackToClient?: () => void;
+  onLoginSuccess?: () => void;
 }
 
-export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onBackToHome }) => {
-  const { sendOtp, loginWithOtp } = useAuth();
+export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
+  onBackToHome,
+  onBackToClient,
+  onLoginSuccess
+}) => {
+  const { user, sendOtp, loginWithOtp, logout } = useAuth();
   const { showToast } = useToast();
   const { branding } = useSystemBranding();
   const [logoError, setLogoError] = useState(false);
+
+  const backHandler = onBackToClient || onBackToHome;
+
+  const isUserAdmin = Boolean(
+    user && (
+      user.role === 'admin' ||
+      user.role === 'role-superadmin' ||
+      (user as any).roleId === 'role-superadmin' ||
+      user.role?.toLowerCase().includes('admin') ||
+      user.role?.toLowerCase().includes('quản trị') ||
+      user.permissions?.includes('*')
+    )
+  );
 
   useEffect(() => {
     setLogoError(false);
@@ -98,7 +120,25 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onBackToHome }) 
     try {
       setIsVerifyingOtp(true);
       await loginWithOtp(email.trim(), otpCode);
-      showToast('Đăng nhập quản trị thành công', 'success');
+      const savedUserStr = localStorage.getItem('museum_admin_user');
+      const savedUser = savedUserStr ? JSON.parse(savedUserStr) : null;
+      const isRoleAdmin = Boolean(
+        savedUser && (
+          savedUser.role === 'admin' ||
+          savedUser.role === 'role-superadmin' ||
+          savedUser.roleId === 'role-superadmin' ||
+          savedUser.permissions?.includes('*') ||
+          savedUser.role?.toLowerCase().includes('admin') ||
+          savedUser.role?.toLowerCase().includes('quản trị')
+        )
+      );
+
+      if (isRoleAdmin) {
+        showToast('Đăng nhập quản trị thành công', 'success');
+        if (onLoginSuccess) onLoginSuccess();
+      } else {
+        showToast('Tài khoản này là Khách tham quan, không có quyền truy cập trang Quản trị', 'warning');
+      }
     } catch (err: any) {
       showToast(err.message || 'Mã xác thực không chính xác hoặc đã hết hạn', 'error');
     } finally {
@@ -176,6 +216,68 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onBackToHome }) 
       inputRefs.current[nextIndex]?.focus();
     }
   };
+
+  // Nếu người dùng đã đăng nhập nhưng không có quyền Admin (Tài khoản Client/Visitor)
+  if (user && !isUserAdmin) {
+    const userDisplayName = user.email || user.username || 'Khách tham quan';
+    return (
+      <div className="admin-login-wrapper">
+        <div className="admin-access-card">
+          {/* Huy hiệu cảnh báo */}
+          <div className="access-card-icon-wrap">
+            <div className="access-card-icon">
+              <ShieldAlert size={28} />
+            </div>
+          </div>
+
+          <h2 className="access-card-title">Khu vực Quản trị</h2>
+
+          {/* Chip hiển thị danh tính tài khoản */}
+          <div className="access-account-chip">
+            <span className="access-user-avatar">
+              <User size={14} />
+            </span>
+            <span className="access-user-email" title={userDisplayName}>
+              {userDisplayName}
+            </span>
+            <span className="access-role-pill">Khách tham quan</span>
+          </div>
+
+          {/* Thông báo súc tích, ngắn gọn */}
+          <p className="access-card-desc">
+            Tài khoản này chưa được cấp quyền Quản trị viên để truy cập Bảng điều khiển hệ thống.
+          </p>
+
+          {/* Các nút điều hướng nhanh */}
+          <div className="access-card-actions">
+            {backHandler && (
+              <button
+                type="button"
+                className="access-btn-primary"
+                onClick={backHandler}
+              >
+                <ArrowLeft size={16} />
+                <span>Về Cổng tham quan 360°</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={logout}
+              className="access-btn-secondary"
+            >
+              <LogOut size={15} />
+              <span>Đăng xuất tài khoản</span>
+            </button>
+          </div>
+
+          {/* Chân trang nhã nhặn */}
+          <div className="access-card-footer">
+            <span>{branding.museumName || 'Bảo tàng Lịch sử TP. Hồ Chí Minh'} &copy; 2026</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="admin-login-wrapper">
@@ -336,10 +438,10 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onBackToHome }) 
 
         {/* Footer trang nhã */}
         <div className="login-card-footer">
-          {onBackToHome && (
+          {backHandler && (
             <button
               type="button"
-              onClick={onBackToHome}
+              onClick={backHandler}
               className="login-back-btn"
             >
               <ArrowLeft size={13} />

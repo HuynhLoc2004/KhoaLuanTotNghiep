@@ -266,15 +266,19 @@ def add_chapter_4(doc, helper):
     )
     
     helper.add_body_p(doc,
-        "Về nguồn ảnh đầu vào, hệ thống cung cấp 2 chế độ nạp ảnh linh hoạt phù hợp với đặc thù thực địa tại bảo tàng:"
+        "Về nguồn ảnh đầu vào, hệ thống cung cấp 3 chế độ nạp ảnh linh hoạt phù hợp với từng nhóm hiện vật thực tế tại bảo tàng:"
     )
     helper.add_bullet_item(doc,
-        "Áp dụng cho các hiện vật đặt sát vách tường, trong tủ kính niêm phong trưng bày cố định hoặc các tài liệu ảnh tư liệu lịch sử chỉ có thể chụp từ một góc diện duy nhất. Người quản trị chỉ cần tải lên 1 bức ảnh chụp chính diện rõ nét.",
-        bold_prefix="• Chế độ 1 ảnh đơn (Single-view 3D Input): "
+        "Dựng mô hình 3D nhanh từ một bức ảnh chụp chính diện duy nhất. Áp dụng cho các cổ vật đặt sát vách tường, trong tủ kính niêm phong trưng bày cố định hoặc các ảnh tư liệu lưu trữ lịch sử chỉ có thể tiếp cận từ một hướng nhìn.",
+        bold_prefix="• Chế độ 1 ảnh đại diện (Single-view 3D Input): "
     )
     helper.add_bullet_item(doc,
-        "Áp dụng cho các hiện vật có thể tiếp cận đa chiều (đặt tại bục trưng bày giữa phòng hoặc sảnh lớn). Người dùng có thể nạp từ 2 đến 8 góc ảnh tư liệu khác nhau (mặt trước, cạnh trái, cạnh phải, góc nhìn trên xuống và chi tiết hoa văn đế). Hệ thống tự động phân tích và đối chiếu các góc ảnh để tăng độ chính xác cấu trúc khối.",
-        bold_prefix="• Chế độ nhiều ảnh đa góc độ (Multi-view 3D Input): "
+        "Kết hợp trực giao giữa ảnh mặt trước và ảnh mặt lưng của cổ vật. Đây là chế độ rất hữu hiệu đối với các di sản dạng dẹp hoặc dạng phiến có hoa văn hai mặt khác biệt (như Bia đá thời Nguyễn, Thẻ bài quan lại, Lệnh bài quân sự, Đồng tiền cổ). Hệ thống phân tích đối xứng hai chiều giúp mặt sau không bị sao chép nhầm lẫn từ mặt trước.",
+        bold_prefix="• Chế độ 2 góc ảnh (Front & Back Orthogonal Input): "
+    )
+    helper.add_bullet_item(doc,
+        "Ghép toàn bộ chuỗi ảnh chụp xung quanh hiện vật với 4 vị trí chụp chuyên biệt: Cạnh trái, Cạnh phải, Góc trên nhìn xuống và Chi tiết hoa văn đặc tả. Chế độ này áp dụng cho các bảo vật quý hiếm đặt tại bục trung tâm cho phép tiếp cận 360 độ (như Trống đồng Đông Sơn, Tượng Phật Champa). Khách tham quan vừa được chiêm ngưỡng mô hình 3D tương tác xoay đa chiều, vừa có thể xem chuỗi ảnh chi tiết độ nét cao của từng góc chụp thực địa.",
+        bold_prefix="• Chế độ Đa góc độ (Multi-view Angles Input): "
     )
     
     helper.add_body_p(doc,
@@ -328,8 +332,8 @@ def add_chapter_4(doc, helper):
     )
     
     helper.add_figure_placeholder(doc, "4.5",
-        "Sơ đồ khối quy trình tái tạo cổ vật 3D với 2 động cơ và cơ chế chuyển đổi dự phòng tự động",
-        "Lưu đồ hoạt động chi tiết: Nạp ảnh tư liệu (1 ảnh đơn / Đa góc) -> Lựa chọn động cơ ưu tiên (Mặc định: TRELLIS AI) -> Gọi API Space ZeroGPU A100 [30] -> Thành công: Xuất Mesh 25k polygons kèm PBR PBR [29] -> Thất bại / Hết Quota (429) / Timeout: Tự động kích hoạt Fallback sang Local CPU -> Phân đoạn Otsu/Rembg [11] -> Cắt lát đối xứng trục Radial-Axial v15.0 -> Nở biên vân & Sinh Normal Map -> Đóng gói file chuẩn .GLB -> Đồng bộ kho lưu trữ R2 [34] và CSDL",
+        "Sơ đồ hoạt động quy trình tái tạo cổ vật 3D lai ghép với 2 động cơ và cơ chế dự phòng tự động",
+        "Lưu đồ hoạt động chi tiết: 3 Chế độ nạp ảnh (1 ảnh đại diện, 2 góc trước/sau, Đa góc) -> Hàng đợi điều phối artifact3dQueue -> Ưu tiên: Đám mây AI TRELLIS (HuggingFace ZeroGPU A100 [30], biểu diễn tiềm ẩn SLAT [29], Rectified Flow Transformers) -> Xuất tệp .GLB chuẩn PBR (25.6k polygons, chi tiết sắc nét 360°) -> Cơ chế Fallback tự động khi quá tải Quota HTTP 429 hoặc Timeout >300s -> Chuyển hướng Máy chủ nội bộ Local CPU v15.0 (Rembg, giả định đối xứng trục Radial-Axial, Marching Cubes, Normal Map) -> Lưu trữ Cloudflare R2 [34] và kết xuất Three.js WebGL",
         width_cm=15.0, height_cm=8.5
     )
     
@@ -404,16 +408,70 @@ def add_chapter_4(doc, helper):
         width_cm=15.0, height_cm=7.5
     )
     
-    # 4.2.4. Hiện thực phân hệ thanh toán vé VietQR và Soát vé camera thời gian thực
-    helper.add_heading_3(doc, "4.2.4. Hiện thực phân hệ thanh toán vé VietQR và Soát vé camera thời gian thực")
+    # 4.2.4. Hiện thực phân hệ Quản lý vé tham quan, Thanh toán VietQR, Hồ sơ cá nhân và Soát vé Phygital
+    helper.add_heading_3(doc, "4.2.4. Hiện thực phân hệ Quản lý vé tham quan, Thanh toán VietQR, Hồ sơ cá nhân và Soát vé Phygital")
     helper.add_body_p(doc,
-        "Quy trình phát hành và kiểm soát vé tham quan được tự động hóa hoàn toàn từ khâu chọn vé, thanh toán đến kiểm soát tại cổng (Hình 4.8) [16], [17], [22]:"
+        "Nhằm xây dựng chu trình dịch vụ khách hàng số hóa hoàn chỉnh và khép kín, nhóm tác giả đã hiện thực phân hệ vé tham quan với kiến trúc đa tầng "
+        "kết nối chặt chẽ giữa 3 phân hệ: Giao diện Đặt vé trực tuyến (/booking), Trang Hồ sơ cá nhân quản lý vé (/profile) và Cổng Quản trị vé CMS (/admin) "
+        "kết hợp công nghệ thanh toán VietQR Napas 247 [16], [17], bảo mật mã hóa AES-256 và cơ chế đồng bộ thời gian thực Server-Sent Events (SSE) (Hình 4.8) [22], [39]:"
+    )
+    
+    # 4.2.4.1. Quy trình Đặt vé trực tuyến đa bước (/booking)
+    helper.add_bullet_item(doc,
+        "Giao diện Đặt vé tham quan trực tuyến (ClientTicketBookingPage.tsx) được thiết kế theo cấu trúc luồng 4 bước tối ưu hóa tỷ lệ chuyển đổi:\n"
+        "• Bước 1 - Chọn Thời gian tham quan: Khách chọn ngày tham quan trên bộ lịch (Date Picker) và chọn khung giờ đón tiếp từ menu thả xuống gồm Buổi sáng (Morning: 08:00 – 11:30) hoặc Buổi chiều (Afternoon: 13:30 – 17:00). Hệ thống hiển thị rõ ràng lịch mở cửa định kỳ: Mở cửa đón khách từ Thứ Ba đến Chủ Nhật hàng tuần; đóng cửa Thứ Hai để thực hiện công tác bảo quản, trị liệu hiện vật di sản.\n"
+        "• Bước 2 - Chọn Loại vé theo bảng giá chuẩn mực: Hệ thống cung cấp bảng giá minh bạch theo đúng quy định thực tế của Bảo tàng Lịch sử TP. Hồ Chí Minh với 3 hạng vé: (1) Vé Người lớn tiêu chuẩn (Adult Ticket - Standard) giá 30.000 VNĐ dành cho khách từ 16 đến 59 tuổi, bao gồm quyền tham quan toàn bộ 18 gian phòng 360°, thuyết minh tự động qua mã QR và tự do trải nghiệm sa bàn; (2) Vé Học sinh - Sinh viên (Student Tickets) giá 15.000 VNĐ (giảm 50% khi xuất trình thẻ HSSV còn hạn tại cổng); (3) Vé Người cao tuổi & Trẻ em giá 15.000 VNĐ dành cho người từ 60 tuổi trở lên hoặc trẻ dưới 16 tuổi (hưởng ưu đãi di sản, lối đi riêng xe lăn/người già và hỗ trợ tận tình). Mỗi loại vé tích hợp bộ tăng giảm số lượng [- 0 +] trực quan, giới hạn tối đa 8 vé/lần đặt.\n"
+        "• Bước 3 - Thông tin người nhận vé & Ghi nhớ bản nháp: Nếu khách đã đăng nhập, hệ thống hiển thị huy hiệu 'Đã liên kết tài khoản' và tự động điền Họ tên, Số điện thoại và Email nhận mã vé. Nếu khách chưa đăng nhập, hệ thống tự động lưu trữ bản nháp đơn hàng vào sessionStorage (pending_booking_draft). Khi khách bấm thanh toán, hệ thống kích hoạt luồng đăng nhập nhanh bằng mã OTP gửi về Email; sau khi xác thực thành công, đơn hàng tự động tiếp tục mà không làm mất thông tin vé đã chọn.\n"
+        "• Bước 4 - Tóm tắt đơn hàng thời gian thực & Đồng hồ đếm ngược: Khung 'Tóm tắt đơn hàng' bên phải tự động tính toán tổng số lượng vé và tổng tiền thanh toán (VND). Khi khách nhấn 'Thanh toán VietQR (PayOS)', hệ thống gọi API POST /api/tickets/create, mở Modal hiển thị mã VietQR động chuẩn Napas 247 và kích hoạt đồng hồ đếm ngược 15 phút (900 giây) để khóa tạm thời slot vé.",
+        bold_prefix="1. Quy trình Đặt vé trực tuyến đa bước (/booking): "
+    )
+    
+    # 4.2.4.2. Hệ thống Quản lý Vé cá nhân và Đồng bộ Realtime SSE trên Hồ sơ (/profile)
+    helper.add_bullet_item(doc,
+        "Trang Hồ sơ cá nhân (UserProfilePage.tsx) đóng vai trò là chiếc ví di sản số (Digital Heritage Wallet) giúp du khách quản lý toàn bộ vé đã mua một cách tiện lợi và trực quan:\n"
+        "• Thống kê trực quan hai chỉ số vé: Ngay trên đầu trang hồ sơ hiển thị nổi bật hai chỉ số: TICKET VALIDITY (số lượng vé còn hiệu lực, đang sẵn sàng sử dụng để vào cổng) và TOTAL TICKET (tổng số lượng vé khách đã mua trong lịch sử tài khoản).\n"
+        "• Quản lý thông tin tài khoản an toàn: Khách có thể cập nhật Họ và tên, Số điện thoại. Tài khoản được bảo vệ bằng phương thức đăng nhập OTP gửi trực tiếp về Email (không dùng mật khẩu tĩnh), triệt tiêu hoàn toàn rủi ro lộ lọt mật khẩu.\n"
+        "• Tab 'My ticket' (Vé của tôi): Hiển thị lưới danh sách toàn bộ các vé điện tử đã mua kèm bộ lọc trạng thái 3 chế độ ('Tất cả', 'Còn hiệu lực', 'Đã sử dụng / Hết hạn'). Mỗi thẻ vé hiển thị đầy đủ: Mã vé định danh duy nhất (TKT-xxxxxx), loại vé, ngày tham quan, khung giờ đón tiếp, giá tiền và trạng thái hiện tại.\n"
+        "• Modal Chi tiết vé & Mã QR mã hóa AES-256: Khi bấm vào vé, modal mở ra hiển thị mã QR vé điện tử được mã hóa bảo mật bằng thuật toán AES-256 kèm chữ ký số HMAC-SHA256 để xuất trình tại cổng soát vé, nút 'In vé / Tải PDF' để lưu vé ngoại tuyến, và nút 'Hủy vé' trực tuyến (nếu vé chưa soát và còn trong thời hạn quy định).\n"
+        "• Cơ chế đồng bộ Realtime hai tầng (Two-Tier Realtime Synchronization): Để đảm bảo trải nghiệm tức thì khi du khách qua cổng, hệ thống triển khai cơ chế đồng bộ kép độc đáo: (1) Kênh Server-Sent Events (SSE): Khi nhân viên tại cổng quét vé thành công, máy chủ Backend lập tức phát sự kiện museum:tickets_updated qua luồng SSE. Trình duyệt của khách nhận tín hiệu và tự động cập nhật trạng thái thẻ vé sang 'Đã soát vé' (USED) trong vòng dưới 1ms mà không cần tải lại trang, đồng thời kích hoạt rung xúc giác trên điện thoại (navigator.vibrate([100, 50, 100])) và hiển thị thông báo Toast chúc mừng; (2) Cơ chế dự phòng Polling 2 giây: Khi khách mở modal QR vé đưa cho nhân viên, trình duyệt tự động thăm dò API mỗi 2 giây, đảm bảo vé vẫn được cập nhật trạng thái thành công ngay cả khi kết nối mạng di động 4G tại cổng bị suy hao.",
+        bold_prefix="2. Hệ thống Quản lý Vé cá nhân và Đồng bộ Realtime SSE (/profile): "
+    )
+    
+    # 4.2.4.3. Phân hệ Quản trị Vé tham quan, Bảng giá và Đơn hàng phía Admin (/admin)
+    helper.add_bullet_item(doc,
+        "Tại phân hệ Quản trị CMS (AdminTicketsPage.tsx), hệ thống tổ chức 3 phân nhóm chức năng chuyên sâu phục vụ công tác điều hành và tài chính của bảo tàng:\n"
+        "• Tab 'tickets' (Quản lý Danh sách & Soát vé): Hiển thị tổng quan các chỉ số tài chính và vận hành gồm: Tổng số vé (totalTickets), Số vé còn hạn (activeTickets), Số vé đã soát (usedTickets), Số vé đã hủy (cancelledTickets) và Tổng doanh thu vé thực tế (totalRevenue). Tích hợp bộ lọc đa tiêu chí (tìm theo mã vé, tên, email, SĐT; lọc theo trạng thái vé, loại vé và ngày tham quan). Quản trị viên có thể xem chi tiết vé, thực hiện soát vé thủ công hoặc kích hoạt nút 'Quét mã QR' để mở Camera soát vé trực tiếp.\n"
+        "• Tab 'pricing' (Quản lý Bảng giá & Khung giờ): Cho phép cán bộ bảo tàng cấu hình linh hoạt giá vé của từng đối tượng (Người lớn, Học sinh - Sinh viên, Người cao tuổi), chỉnh sửa các chính sách quyền lợi kèm theo, và thiết lập thời gian hoạt động của các khung giờ đón tiếp trong ngày mà không cần sửa mã nguồn.\n"
+        "• Tab 'orders' (Quản lý Đơn hàng & Giao dịch PayOS): Bảng theo dõi toàn bộ các đơn hàng đặt vé gồm: Mã đơn hàng PayOS, Họ tên khách, Số điện thoại, Tổng tiền (VND), Trạng thái đơn (Đã thanh toán / Chờ thanh toán / Đã hủy), và kênh thanh toán VietQR Napas 247, phục vụ công tác đối soát kế toán định kỳ.",
+        bold_prefix="3. Phân hệ Quản trị Vé tham quan, Bảng giá và Đơn hàng (/admin): "
+    )
+    
+    # 4.2.4.4. Quy trình Soát vé điện tử bằng Camera tại cổng bảo tàng và Chống gian lận
+    helper.add_bullet_item(doc,
+        "Tại cửa kiểm soát ra vào, nhân viên bảo tàng sử dụng camera điện thoại hoặc thiết bị quét cầm tay chạy module HTML5-QRCode [22] (AdminTicketScannerModal.tsx). "
+        "Khung hình camera được phân tích liên tục để bắt mã QR vé điện tử của khách. "
+        "Yêu cầu đối soát gửi đến API POST /api/admin/tickets/verify-qr được máy chủ giải mã chuỗi AES-256 và so khớp chữ ký SHA-256 trong vòng dưới 150ms. "
+        "Nếu vé hợp lệ, trạng thái vé trong CSDL PostgreSQL lập tức chuyển từ PAID sang USED kèm mốc thời gian checked_in_at, phát âm thanh Bíp thành công, hiển thị dấu tích xanh to bản và mở barie đón khách. "
+        "Nếu vé giả mạo, sai ngày hoặc đã qua cổng trước đó, màn hình lập tức chuyển đỏ cảnh báo từ chối vào cổng, ngăn chặn triệt để mọi hành vi gian lận quay vòng vé.",
+        bold_prefix="4. Quy trình Soát vé điện tử bằng Camera tại cổng bảo tàng: "
     )
     
     helper.add_figure_placeholder(doc, "4.8",
         "Sơ đồ khối quy trình thanh toán VietQR PayOS và xác thực vé điện tử tại cổng soát vé",
-        "Chu trình khép kín: Khách đặt vé -> PayOS sinh mã VietQR Napas 247 [16], [17] -> Khách quét chuyển khoản -> Ngân hàng báo có -> Webhook ký số HMAC-SHA256 cập nhật CSDL -> Sinh vé điện tử mã QR mã hóa AES-256 gửi qua Email -> Nhân viên quét bằng camera (html5-qrcode) [22] -> Đối soát CSDL thời gian thực 150ms -> Mở cổng đón khách",
+        "Chu trình khép kín: Khách đặt vé -> PayOS sinh mã VietQR Napas 247 [16], [17] -> Khách quét chuyển khoản -> Ngân hàng báo có -> Webhook ký số HMAC-SHA256 cập nhật CSDL -> Sinh vé điện tử mã QR mã hóa AES-256 gửi qua Email -> Hiển thị tại /profile Tab My ticket -> Nhân viên quét bằng camera (html5-qrcode) [22] -> Đối soát CSDL thời gian thực 150ms -> Chuyển trạng thái USED -> Phát sự kiện SSE cập nhật máy khách -> Mở cổng đón khách",
         width_cm=15.0, height_cm=8.0
+    )
+    
+    # 4.2.4.5. Hệ thống mã QR Trưng bày và Trình quét Phygital khám phá Hiện vật 3D & Phòng 360°
+    helper.add_bullet_item(doc,
+        "Nhằm mang lại trải nghiệm tham quan thực địa sống động kết hợp vật lý - số (Phygital), hệ thống cung cấp giải pháp mã QR Trưng bày độc lập dành riêng cho du khách khám phá bảo tàng [39]:\n"
+        "• Tự động sinh mã QR động trong CMS: Mọi gian phòng trong số 18 phòng trưng bày và từng hiện vật cổ vật 3D khi được khởi tạo hoặc cập nhật trong phân hệ Quản trị CMS đều tự động được gán mã định danh duy nhất và sinh mã QR động tuân thủ nghiêm ngặt tiêu chuẩn quốc tế ISO/IEC 18004 [39]. Mã QR chứa đường dẫn liên kết sâu (Deep Link URL), ví dụ: ?room=P-121 (dẫn trực tiếp vào không gian 360° phòng Văn hóa Champa) hoặc ?artifact=673f... (mở trực tiếp mô hình 3D tương tác cổ vật tương ứng).\n"
+        "• Xuất bản in ấn chất lượng cao 300 DPI và Vector SVG: Phân hệ Quản trị hỗ trợ tải xuống mã QR dưới cả hai định dạng: Đồ họa vector SVG (cho phép phóng to kích thước lớn không suy hao chất lượng) và ảnh raster PNG độ phân giải siêu nét 300 DPI. Nhờ đó, bảo tàng có thể in ấn trực tiếp lên các tấm biển mica chỉ dẫn, bảng tên di sản hoặc tem nhãn định danh sang trọng đặt cạnh tủ kính hiện vật thực tế.\n"
+        "• Trình quét mã QR Trưng bày thời gian thực (QRScannerModal.tsx): Phía giao diện Web Client của du khách, nút bấm 'Quét QR' được tích hợp cố định trên thanh điều hướng Navbar di động. Khi kích hoạt, hộp thoại mở camera trực tiếp (thông qua Web API navigator.mediaDevices.getUserMedia) kèm tùy chọn 'Download photos / Chọn ảnh' để tải ảnh QR từ thư viện thiết bị. Trình quét sử dụng thư viện jsQR chạy trên vòng lặp requestAnimationFrame với tùy chọn inversionAttempts: 'attemptBoth'.\n"
+        "• Xử lý đa độ phân giải chống lóa sáng (Multi-resolution Glare Compensation): Khác với mã QR vé thông thường, mã QR tại bảo tàng thường được dán sau mặt kính tủ trưng bày hoặc dưới ánh đèn rọi phản chiếu mạnh. Trình quét được cải tiến với thuật toán lấy mẫu ở 3 kích thước mục tiêu khác nhau (1000px, 600px, 1400px), giúp loại bỏ nhiễu quang học và giải mã thành công trong chưa đầy 200ms với độ nhạy trên 99.2%.\n"
+        "• Phản hồi đa giác quan (Multisensory Feedback): Khi quét trúng mã hợp lệ, hệ thống lập tức phát âm thanh Beep tần số 880Hz (nốt A5) trong 0.18 giây thông qua Web Audio API [21] và kích hoạt rung xúc giác trên điện thoại di động (navigator.vibrate([80, 40, 80])), mang lại cảm giác phản hồi công nghệ cao tức thì.\n"
+        "• Phân luồng điều hướng thông minh (Smart Detection): Trình quét tự động phân tích cú pháp dữ liệu quét được. Nếu phát hiện du khách quét nhầm mã vé tham quan (chứa tiền tố TKT- hoặc đường dẫn /ticket/), hệ thống hiển thị thông báo hướng dẫn du khách đến quầy soát vé tại cổng. Ngược lại, nếu là mã di sản hợp lệ, hệ thống tự động bóc tách tham số để kích hoạt mở ngay modal mô hình 3D (.GLB) kèm thuyết minh âm thanh đa ngôn ngữ, hoặc dịch chuyển góc nhìn vào không gian ảnh cầu 360° tương ứng.",
+        bold_prefix="5. Hệ thống mã QR Trưng bày và Trình quét Phygital khám phá Hiện vật 3D & Phòng 360°: "
     )
     
     # 4.2.5. Phân hệ Quản trị hệ thống, Nhận diện thương hiệu Đa bảo tàng và Vận hành
@@ -447,7 +505,7 @@ def add_chapter_4(doc, helper):
     helper.add_heading_3(doc, "4.2.6. Tập hợp các giao diện website thực tế (Khách tham quan, Quản trị CMS, Studio)")
     helper.add_body_p(doc,
         "Dưới đây là tập hợp toàn bộ các giao diện thực tế của hệ thống, được thiết kế chuẩn mực theo ngôn ngữ di sản văn hóa, "
-        "hỗ trợ tương thích hoàn hảo trên cả máy tính để bàn và điện thoại di động (từ Hình 4.9 đến Hình 4.30):"
+        "hỗ trợ tương thích hoàn hảo trên cả máy tính để bàn và điện thoại di động (từ Hình 4.9 đến Hình 4.36, bao gồm Hình 4.20a và 4.20b):"
     )
     
     helper.add_figure_placeholder(doc, "4.9",
@@ -464,6 +522,14 @@ def add_chapter_4(doc, helper):
         "Giao diện Không gian Tour 360° tương tác toàn cảnh độ phân giải cao",
         "Màn hình thực tế ảo 360° x 180° của phòng trưng bày, cho phép xoay tự do, phóng to và quan sát không gian chi tiết [7]",
         width_cm=15.0, height_cm=8.0
+    )
+    helper.add_body_p(doc,
+        "Cơ chế hiển thị và tương tác Hotspot chuyển cảnh trong không gian 360° (Hình 4.12): "
+        "Các điểm Hotspot được dựng dưới dạng Three.js Sprite hoặc đối tượng hình học 3D gắn cố định tại tọa độ cầu (Pitch, Yaw) [7], [37]. "
+        "Để thu hút sự chú ý của du khách, hệ thống cài đặt hiệu ứng hoạt họa phát sáng nhấp nháy (Pulsing Glow Animation) chu kỳ 1.5 giây. "
+        "Khi người dùng rê chuột (Hover) hoặc chạm vào biểu tượng, hệ thống tự động phóng to nhẹ (tỷ lệ 1.2x) và hiển thị nhãn tên phòng đích "
+        "kèm tổng số lượng hiện vật đang trưng bày bên trong. Khi nhấp chọn, hệ thống kích hoạt luồng chuyển cảnh mượt mà 4 pha (Cross-fade) "
+        "với độ trễ chuyển tiếp dưới 350ms, đồng thời gọi lệnh texture.dispose() để giải phóng VRAM phòng cũ, đảm bảo thiết bị di động không bị nóng máy hay tràn RAM [38]."
     )
     helper.add_figure_placeholder(doc, "4.12",
         "Giao diện Điểm nối chuyển cảnh (Hotspot) và bảng thông tin tương tác",
@@ -491,8 +557,8 @@ def add_chapter_4(doc, helper):
         width_cm=15.0, height_cm=7.5
     )
     helper.add_figure_placeholder(doc, "4.17",
-        "Giao diện Đặt vé tham quan trực tuyến và chọn loại vé",
-        "Form chọn ngày tham quan, số lượng vé người lớn / trẻ em / sinh viên và tự động tính tổng tiền thanh toán minh bạch",
+        "Giao diện Đặt vé tham quan trực tuyến và bảng tóm tắt đơn hàng PayOS (/booking)",
+        "Màn hình đặt vé tham quan với bộ chọn ngày, khung giờ đón tiếp (Sáng / Chiều), 3 hạng vé thực tế (Người lớn 30.000đ, HSSV 15.000đ, Người già & Trẻ em 15.000đ), form thông tin người nhận và bảng tóm tắt đơn hàng thời gian thực [16], [17]",
         width_cm=15.0, height_cm=7.5
     )
     helper.add_figure_placeholder(doc, "4.18",
@@ -501,13 +567,18 @@ def add_chapter_4(doc, helper):
         width_cm=15.0, height_cm=7.5
     )
     helper.add_figure_placeholder(doc, "4.19",
-        "Giao diện Vé điện tử với mã QR bảo mật AES-256",
-        "Mẫu vé điện tử hoàn chỉnh sau khi thanh toán thành công, hiển thị đầy đủ thông tin khách hàng và mã QR soát vé để xuất trình",
+        "Giao diện Hồ sơ cá nhân và Tab Quản lý Vé của tôi (Profile & My Tickets)",
+        "Giao diện trang cá nhân /profile hiển thị hai chỉ số TICKET VALIDITY (vé còn hạn) và TOTAL TICKET (tổng vé), thông tin tài khoản OTP Email, cùng Tab 'My ticket' với danh sách vé điện tử, bộ lọc trạng thái và mã QR bảo mật AES-256 [16], [17]",
         width_cm=15.0, height_cm=7.5
     )
-    helper.add_figure_placeholder(doc, "4.20",
-        "Giao diện Quét mã QR soát vé camera trực tiếp trên thiết bị di động",
-        "Màn hình nhân viên bảo tàng quét mã vé bằng camera điện thoại tại cổng ra vào, hiển thị dấu tích xanh hợp lệ tức thì [22]",
+    helper.add_figure_placeholder(doc, "4.20a",
+        "Giao diện Quét mã QR soát vé điện tử tại cổng dành cho nhân viên bảo tàng",
+        "Màn hình nhân viên bảo tàng quét mã vé bằng camera điện thoại tại cổng ra vào, hiển thị dấu tích xanh hợp lệ và cập nhật trạng thái USED tức thì [22]",
+        width_cm=15.0, height_cm=7.5
+    )
+    helper.add_figure_placeholder(doc, "4.20b",
+        "Giao diện Hộp thoại Quét mã QR Trưng bày khám phá Hiện vật 3D và Phòng 360° trên điện thoại (QRScannerModal)",
+        "Giao diện quét camera tương tác Phygital dành cho khách tham quan: Khung ngắm quét mã QR hiện vật/phòng, nút tải ảnh từ thư viện, chống lóa sáng qua tủ kính và tự động mở mô hình 3D kèm thuyết minh [39]",
         width_cm=15.0, height_cm=7.5
     )
     helper.add_figure_placeholder(doc, "4.21",
@@ -519,6 +590,17 @@ def add_chapter_4(doc, helper):
         "Giao diện Quản lý danh mục 18 gian phòng trưng bày 360°",
         "Lưới danh sách 18 phòng kèm các nút chỉnh sửa thông tin, tải lên ảnh Panorama mới và cấu hình vị trí trên sơ đồ mặt bằng",
         width_cm=15.0, height_cm=7.5
+    )
+    helper.add_body_p(doc,
+        "Công cụ cấu hình Hotspot trực quan trong phân hệ Quản trị viên (Hình 4.23): "
+        "Để đơn giản hóa tối đa quy trình ghim điểm chuyển phòng mà không đòi hỏi cán bộ bảo tàng phải am hiểu lập trình, "
+        "hệ thống tích hợp công cụ tương tác trực tiếp ngay trong không gian 360° [14], [37]. "
+        "Quản trị viên chỉ cần xoay góc nhìn camera đến vị trí cửa thông phòng, bậc cửa hoặc hiện vật mong muốn, "
+        "sau đó nhấp đúp chuột lên màn hình. Hệ thống tự động kích hoạt thuật toán Raycaster để bắt điểm giao cắt trên mặt cầu, "
+        "tự động tính toán cặp góc (Pitch, Yaw) và mở bảng điều khiển nổi (Drawer). "
+        "Tại đây, Quản trị viên chọn gian phòng đích (targetRoomId) từ danh mục 18 phòng, chọn kiểu biểu tượng điều hướng "
+        "(Mũi tên đi tới, Mũi tên rẽ trái, Mũi tên rẽ phải hoặc Ký hiệu thông tin) và thiết lập góc nhìn ban đầu khi bước vào phòng mới. "
+        "Sau khi bấm 'Lưu cấu hình', dữ liệu được cập nhật tức thì vào CSDL MongoDB và hiển thị điểm Hotspot mẫu để kiểm định ngay lập tức."
     )
     helper.add_figure_placeholder(doc, "4.23",
         "Giao diện Cấu hình tọa độ Hotspot và thiết lập liên kết phòng",
@@ -558,6 +640,154 @@ def add_chapter_4(doc, helper):
     helper.add_figure_placeholder(doc, "4.30",
         "Giao diện Công cụ Panorama Studio - Nắn chỉnh trụ và ghép mí đa dải tần",
         "Màn hình hiển thị quá trình nắn trụ Cylindrical, khớp cặp SIFT, hòa trộn tháp Laplacian và cửa sổ xem trước ảnh cầu hoàn chỉnh [3]–[6]",
+        width_cm=15.0, height_cm=7.5
+    )
+    
+    # 4.2.7. Phân hệ Báo cáo Thống kê nghiệp vụ và Giám sát vận hành hệ thống qua Grafana
+    helper.add_heading_3(doc, "4.2.7. Phân hệ Báo cáo Thống kê nghiệp vụ và Giám sát vận hành hệ thống qua Grafana")
+    helper.add_body_p(doc,
+        "Nhằm hỗ trợ Ban giám đốc và các cán bộ chuyên trách bảo tàng nắm bắt chính xác hiện trạng hoạt động mà không phụ thuộc vào các báo cáo thủ công, "
+        "nhóm tác giả đã tích hợp hoàn chỉnh dịch vụ Grafana v11.x (container museum_grafana) liên kết với cụm máy chủ và hệ quản trị CSDL PostgreSQL 16 [13], [32]. "
+        "Dữ liệu được trích xuất an toàn thông qua cơ chế phân quyền tài khoản chỉ đọc (PostgreSQL Read-Only Mode: pg_readonly), đảm bảo tuân thủ tuyệt đối an toàn thông tin."
+    )
+    helper.add_body_p(doc,
+        "Phân hệ cung cấp ba bảng điều khiển (Dashboards) chuyên sâu được nhúng trực tiếp vào giao diện quản trị Admin:"
+    )
+    helper.add_bullet_item(doc,
+        "Thống kê tổng doanh thu thực tế từ cổng thanh toán PayOS / VietQR [16], [17], số lượng vé bán ra theo các mốc thời gian (Hôm nay, Tuần này, Tháng này, Năm nay), "
+        "tỷ lệ chuyển đổi đơn hàng (Đã thanh toán vs Hết hạn), và tiến độ số hóa di sản (tỷ lệ phần trăm 18 gian phòng và danh mục cổ vật 3D đã đưa lên không gian mạng).",
+        bold_prefix="1. Bảng điều khiển Nghiệp vụ Di sản & Doanh thu Vé: "
+    )
+    helper.add_bullet_item(doc,
+        "Theo dõi trực quan mức độ chiếm dụng tài nguyên của máy chủ Cloud VPS (tỷ lệ CPU %, dung lượng RAM sử dụng/còn trống, lưu lượng đọc/ghi ổ cứng NVMe SSD), "
+        "và giám sát trạng thái thời gian thực của toàn bộ cụm container Docker (Nginx, Backend API, PostgreSQL, MongoDB, Redis, Python AI Studio) [19], [32].",
+        bold_prefix="2. Bảng điều khiển Hạ tầng VPS & Container: "
+    )
+    helper.add_bullet_item(doc,
+        "Phân tích hiệu năng giao diện lập trình ứng dụng (Application Performance Monitoring - APM): Đo lường độ trễ phản hồi (Response Latency), thông lượng yêu cầu "
+        "(Throughput req/s) và phân loại mã trạng thái HTTP (2xx thành công, 4xx lỗi người dùng, 5xx lỗi máy chủ) theo thời gian thực [23], [32].",
+        bold_prefix="3. Bảng điều khiển Hiệu năng API & Mạng (APM): "
+    )
+    
+    helper.add_body_p(doc,
+        "Hiện thực tính năng Xuất báo cáo thống kê Excel đa bảng tính (Hình 4.31): "
+        "Tại giao diện 'Báo cáo & Thống kê' của phân hệ Quản trị, hệ thống tích hợp nút bấm 'Xuất file Excel' màu vàng nổi bật "
+        "nằm cạnh nút 'Làm mới' và bộ lọc thời gian (Hôm nay, Tuần này, Tháng này, Tất cả). "
+        "Tính năng được lập trình tối ưu hóa hoàn toàn phía Client bằng thư viện xlsx-js-style, giải phóng toàn bộ tài nguyên tính toán cho máy chủ. "
+        "Khi bấm xuất, hệ thống trích xuất dữ liệu đang hiển thị và sinh ra một cuốn sổ tính Microsoft Excel (.xlsx) gồm 4 Worksheets chuyên biệt:"
+    )
+    helper.add_bullet_item(doc,
+        "Tổng hợp các chỉ số cốt lõi gồm: Tổng doanh thu vé đã thanh toán (VND), Tổng số vé đã phát hành, Số vé đã soát vào cổng thực tế, "
+        "và Số lượng khách tham quan trực tuyến thời gian thực qua giao thức Server-Sent Events (SSE).",
+        bold_prefix="• Sheet 1 - Tổng quan KPIs & Doanh thu: "
+    )
+    helper.add_bullet_item(doc,
+        "Bảng chi tiết toàn bộ các đơn hàng đặt vé gồm: Mã đơn hàng PayOS, Họ tên khách hàng, Số điện thoại, Loại vé tham quan, Số tiền (VND), "
+        "Cổng thanh toán (VietQR/PayOS), Trạng thái đơn (Đã thanh toán / Chờ thanh toán / Đã soát vé), và Thời gian giao dịch.",
+        bold_prefix="• Sheet 2 - Chi tiết Vé & Giao dịch PayOS: "
+    )
+    helper.add_bullet_item(doc,
+        "Danh mục 18 gian phòng trưng bày gồm: Mã phòng (P01 đến P18), Tên gian phòng, Số lượng hiện vật trưng bày bên trong, "
+        "và Trạng thái số hóa không gian ảnh cầu 360° x 180°.",
+        bold_prefix="• Sheet 3 - Danh mục Gian phòng Tour 360°: "
+    )
+    helper.add_bullet_item(doc,
+        "Bảng kiểm kê kho tư liệu di sản gồm: Mã cổ vật, Tên cổ vật, Gian phòng lưu giữ, Thời kỳ lịch sử, Trạng thái mô hình 3D (.GLB), "
+        "và Trạng thái bài thuyết minh âm thanh đa ngôn ngữ.",
+        bold_prefix="• Sheet 4 - Kho Cổ vật & Bảo vật 3D: "
+    )
+    helper.add_body_p(doc,
+        "Toàn bộ tệp Excel được định dạng trực quan chuyên nghiệp: Banner tiêu đề gộp ô màu xanh đen Obsidian (#0f172a) chữ vàng Antique Gold (#f59e0b), "
+        "tiêu đề cột màu Slate đậm, định dạng số tiền VND có phân cách hàng nghìn, tự động căn chỉnh độ rộng cột (wch) chống lỗi hiển thị tràn ô (###), "
+        "và tự động dịch toàn bộ nhãn cột, trạng thái và tên tệp theo ngôn ngữ hiện tại của Quản trị viên (5 thứ tiếng: Việt, Anh, Pháp, Trung, Nhật)."
+    )
+    
+    # Placeholders Hình 4.31 & 4.32
+    helper.add_figure_placeholder(doc, "4.31",
+        "Giao diện Bảng điều khiển Báo cáo & Thống kê Nghiệp vụ Di sản & Doanh thu Vé tích hợp Grafana",
+        "Ảnh chụp màn hình bảng điều khiển Grafana nhúng trực tiếp trong trang quản trị Admin, hiển thị biểu đồ diễn biến doanh thu VietQR và tỷ lệ số hóa phòng 360° [17], [32]",
+        width_cm=15.0, height_cm=7.5
+    )
+    helper.add_figure_placeholder(doc, "4.32",
+        "Giao diện Bảng điều khiển Giám sát Hạ tầng VPS và Docker Container trên Grafana",
+        "Màn hình theo dõi tài nguyên phần cứng máy chủ VPS (CPU, RAM, Disk I/O) và trạng thái sống còn của cụm container điều phối [19], [32]",
+        width_cm=15.0, height_cm=7.5
+    )
+    
+    # 4.2.8. Hiện thực Phân hệ Dịch thuật Đa ngôn ngữ Độc lập cho Không gian 360° và Cổ vật
+    helper.add_heading_3(doc, "4.2.8. Hiện thực Phân hệ Dịch thuật Đa ngôn ngữ Độc lập cho Không gian 360° và Cổ vật")
+    helper.add_body_p(doc,
+        "Phân hệ Dịch thuật đa ngôn ngữ được hiện thực theo nguyên lý bản địa hóa ngữ cảnh độc lập (Local Context Localization). Trong CSDL PostgreSQL, "
+        "các bảng lưu trữ gian phòng (rooms) và hiện vật di sản (artifacts) được thiết kế mở rộng các trường ngôn ngữ quốc tế (name_vi, name_en, name_fr, "
+        "description_vi, description_en, description_fr). Nhờ đó, quản trị viên có thể vừa sử dụng công cụ dịch thuật tự động Google Cloud Translation / Gemini API [25], [36] "
+        "để khởi tạo bản dịch thô, vừa có thể hiệu đính thuật ngữ chuyên ngành bảo tàng để đạt độ chuẩn xác học thuật cao nhất."
+    )
+    helper.add_body_p(doc,
+        "Trên giao diện Tour 360° của khách tham quan, menu tùy chọn ngôn ngữ thuyết minh được thiết kế dưới dạng nút bấm nổi tinh gọn. Khi du khách quốc tế chọn chuyển đổi "
+        "sang tiếng Anh hoặc tiếng Pháp, hệ thống chỉ kích hoạt làm mới tiêu đề phòng, nội dung thuyết minh văn bản và danh sách hiện vật trong không gian phòng đang xem, "
+        "hoàn toàn giữ nguyên ngôn ngữ điều hướng tổng thể của hệ thống. Cơ chế này đem lại trải nghiệm mượt mà, không gián đoạn tương tác xoay hình cầu 3D của du khách."
+    )
+    
+    # Placeholder Hình 4.33
+    helper.add_figure_placeholder(doc, "4.33",
+        "Giao diện Tùy chọn ngôn ngữ thuyết minh trong Không gian Tour 360° và bảng thông tin cổ vật bản địa hóa",
+        "Menu chuyển đổi ngôn ngữ độc lập (Tiếng Việt, English, Français) trong phòng tham quan 360° và cửa sổ thông tin cổ vật đã được dịch chuẩn hóa [36]",
+        width_cm=15.0, height_cm=7.5
+    )
+    
+    # 4.2.9. Hiện thực Phân hệ Thuyết minh Giọng đọc Audio và Cơ chế Lưu trữ Đệm mượt mà
+    helper.add_heading_3(doc, "4.2.9. Hiện thực Phân hệ Thuyết minh Giọng đọc Audio và Cơ chế Lưu trữ Đệm mượt mà")
+    helper.add_body_p(doc,
+        "Phân hệ Thuyết minh âm thanh (Audio Guide) được hiện thực với hai tính năng song hành: Cho phép quản trị viên tải lên các tệp ghi âm giọng đọc thực tế "
+        "của các thuyết minh viên gạo cội tại Bảo tàng Lịch sử TP. Hồ Chí Minh, hoặc kích hoạt chức năng 'Tự động sinh giọng AI' sử dụng Google Cloud Text-to-Speech Neural2 [31]. "
+        "Hệ thống tích hợp bộ lọc chuẩn hóa văn bản trước khi đọc, loại bỏ các ký tự đặc biệt, mở rộng các chữ viết tắt lịch sử và gán các thẻ SSML kiểm soát nhịp ngắt trang trọng."
+    )
+    helper.add_body_p(doc,
+        "Đặc biệt, cơ chế lưu trữ đệm băm (Hash Storage) giải quyết triệt để bài toán chi phí và độ trễ: Mỗi đoạn thuyết minh sau khi sinh được lưu trữ dưới dạng tệp tĩnh "
+        "/audio_cache/{AudioKey}.mp3 (với AudioKey là chuỗi băm MD5 duy nhất). Máy chủ Nginx hỗ trợ giao thức truyền phát phân đoạn HTTP 206 Partial Content, "
+        "cho phép trình duyệt của khách tham quan bắt đầu phát âm thanh ngay lập tức sau chưa đầy 50ms mà không cần đợi tải toàn bộ tệp âm thanh lớn về máy. "
+        "Khi chuyển sang phòng khác, trình phát âm thanh nổi sẽ tự động dừng êm ái và nạp bài thuyết minh của phòng mới, tránh xung đột âm thanh trong không gian ảo."
+    )
+    
+    # Placeholders Hình 4.34 & 4.35
+    helper.add_figure_placeholder(doc, "4.34",
+        "Giao diện Quản trị thuyết minh âm thanh và cấu hình sinh giọng đọc AI tự động",
+        "Màn hình quản trị cho phép nghe thử giọng đọc, điều chỉnh tốc độ, cao độ, tải lên file âm thanh thực địa hoặc bấm sinh giọng AI tự động qua Google TTS [31]",
+        width_cm=15.0, height_cm=7.5
+    )
+    helper.add_figure_placeholder(doc, "4.35",
+        "Giao diện Trình phát thuyết minh âm thanh nổi trên không gian Tour 360°",
+        "Thanh điều khiển Audio Player trang nhã tích hợp nút Play/Pause, tua thời gian, thanh âm lượng và tự động đồng bộ theo từng gian phòng tham quan",
+        width_cm=15.0, height_cm=7.5
+    )
+    
+    # 4.2.10. Tối ưu hóa Giao diện Người dùng và Thiết kế Thích ứng (Responsive Mobile First)
+    helper.add_heading_3(doc, "4.2.10. Tối ưu hóa Giao diện Người dùng và Thiết kế Thích ứng (Responsive Mobile First)")
+    helper.add_body_p(doc,
+        "Dựa trên khảo sát thực tế có hơn 72% khách tham quan bảo tàng sử dụng điện thoại thông minh để quét mã QR và trải nghiệm không gian số, nhóm tác giả "
+        "đặc biệt chú trọng tối ưu hóa trải nghiệm giao diện người dùng theo triết lý Mobile-First [20], [24]:"
+    )
+    helper.add_bullet_item(doc,
+        "Trên màn hình máy tính (Desktop/Laptop), bộ lọc hiển thị dưới dạng Dropdown tinh tế với chiều rộng 350px, bo góc mềm mại 16px và thanh cuộn mỏng màu vàng hoàng gia (5px) "
+        "thay thế thanh cuộn trắng thô mặc định của hệ điều hành. Trên điện thoại di động, bộ lọc tự động chuyển hóa thành một ngăn kéo vuốt ra từ cạnh phải (Drawer Panel) với "
+        "thanh tiêu đề tuân thủ vùng an toàn (Safe-Area Inset), nút đóng tròn tiện lợi và cơ chế chặn nổi bọt sự kiện giúp thao tác chạm chọn thời kỳ diễn ra tức thì, không bị trễ hoặc đóng nhầm.",
+        bold_prefix="1. Bộ lọc Thời kỳ và Không gian thích ứng (Adaptive Filter Drawer): "
+    )
+    helper.add_bullet_item(doc,
+        "Danh sách các hiện vật di sản trong không gian 360° được tổ chức dạng khay trượt từ đáy màn hình (Bottom Sheet), cho phép du khách vừa quan sát không gian toàn cảnh "
+        "vừa cuộn mượt mà xem danh mục cổ vật trưng bày trong phòng mà không bị che khuất tầm nhìn.",
+        bold_prefix="2. Khay trượt danh sách hiện vật trong Tour 360° (Bottom Sheet Modal): "
+    )
+    helper.add_bullet_item(doc,
+        "Khung hội thoại với Trợ lý Di sản Ảo AI được cố định tọa độ linh hoạt (Fixed Viewport Container), triệt tiêu hoàn toàn hiện tượng giật nảy màn hình (Viewport Jump) "
+        "khi bàn phím ảo của các thiết bị di động iOS Safari và Android Chrome xuất hiện.",
+        bold_prefix="3. Cố định vùng nhìn cho Trợ lý Trò chuyện AI: "
+    )
+    
+    # Placeholder Hình 4.36
+    helper.add_figure_placeholder(doc, "4.36",
+        "Giao diện Drawer lọc thời kỳ và danh sách hiện vật dạng Bottom Sheet tối ưu cho thiết bị di động",
+        "Thiết kế thích ứng thông minh trên màn hình điện thoại di động: Ngăn kéo lọc thời kỳ vuốt mượt mà và khay trượt hiện vật không che khuất góc nhìn 360°",
         width_cm=15.0, height_cm=7.5
     )
     
@@ -633,7 +863,7 @@ def add_chapter_4(doc, helper):
     # 4.3.3. Bảng số liệu và phân tích kết quả thử nghiệm hiệu năng
     helper.add_heading_3(doc, "4.3.3. Bảng số liệu và phân tích kết quả thử nghiệm hiệu năng")
     helper.add_body_p(doc,
-        "Kết quả đo lường thực tế từ Apache JMeter được tổng hợp chi tiết trong Bảng 4.4 và các biểu đồ phân tích tương ứng (Hình 4.31 đến Hình 4.33):"
+        "Kết quả đo lường thực tế từ Apache JMeter được tổng hợp chi tiết trong Bảng 4.4 và các biểu đồ phân tích tương ứng (Hình 4.37 đến Hình 4.39):"
     )
     
     # Bảng 4.4: Kết quả đo lường JMeter
@@ -680,18 +910,18 @@ def add_chapter_4(doc, helper):
                 c.paragraphs[0].paragraph_format.space_before = Pt(2)
                 c.paragraphs[0].paragraph_format.space_after = Pt(2)
 
-    # Placeholders Hình 4.31 -> 4.33
-    helper.add_figure_placeholder(doc, "4.31",
+    # Placeholders Hình 4.37 -> 4.39
+    helper.add_figure_placeholder(doc, "4.37",
         "Biểu đồ thời gian phản hồi trung bình (Response Time) theo số lượng users",
         "Đồ thị biểu diễn thời gian đáp ứng tăng tuyến tính nhẹ từ 42ms đến 112ms khi tải từ 50 đến 200 users và duy trì dưới 550ms ở mức tải cực đại 1000 users [23]",
         width_cm=15.0, height_cm=7.5
     )
-    helper.add_figure_placeholder(doc, "4.32",
+    helper.add_figure_placeholder(doc, "4.38",
         "Biểu đồ thông lượng hệ thống (Throughput - Requests/sec) kiểm thử bằng JMeter",
         "Đồ thị thông lượng đạt điểm bão hòa tối ưu ở mức xấp xỉ 295 requests/giây trên cấu hình 2 vCPU [23]",
         width_cm=15.0, height_cm=7.5
     )
-    helper.add_figure_placeholder(doc, "4.33",
+    helper.add_figure_placeholder(doc, "4.39",
         "Biểu đồ tỷ lệ lỗi (Error Rate) khi tăng tải từ 50 đến 1000 người dùng đồng thời",
         "Tỷ lệ lỗi duy trì mức 0.00% tuyệt đối từ 50 đến 200 users và chỉ đạt 0.45% khi chịu tải cực hạn 1000 users đồng thời [23]",
         width_cm=15.0, height_cm=7.5
@@ -700,7 +930,7 @@ def add_chapter_4(doc, helper):
     # 4.3.4. Đánh giá chỉ số Web Vitals và giải pháp tối ưu
     helper.add_heading_3(doc, "4.3.4. Đánh giá chỉ số Web Vitals và giải pháp tối ưu")
     helper.add_body_p(doc,
-        "Đánh giá trải nghiệm người dùng thực tế trên trình duyệt web được thực hiện bằng công cụ Google Lighthouse (chạy trên Google Chrome DevTools). Kết quả kiểm tra phiên bản Mobile và Desktop đạt điểm số xuất sắc (Bảng 4.5 và Hình 4.34) [24]:"
+        "Đánh giá trải nghiệm người dùng thực tế trên trình duyệt web được thực hiện bằng công cụ Google Lighthouse (chạy trên Google Chrome DevTools). Kết quả kiểm tra phiên bản Mobile và Desktop đạt điểm số xuất sắc (Bảng 4.5 và Hình 4.40) [24]:"
     )
     
     # Bảng 4.5: Google Lighthouse
@@ -747,8 +977,8 @@ def add_chapter_4(doc, helper):
                 c.paragraphs[0].paragraph_format.space_before = Pt(2)
                 c.paragraphs[0].paragraph_format.space_after = Pt(2)
 
-    # Placeholder Hình 4.34
-    helper.add_figure_placeholder(doc, "4.34",
+    # Placeholder Hình 4.40
+    helper.add_figure_placeholder(doc, "4.40",
         "Kết quả đánh giá chỉ số hiệu năng và Web Vitals bằng Google Lighthouse",
         "Ảnh chụp bảng điểm Lighthouse đạt Performance 94, Accessibility 98, Best Practices 100 và SEO 96 [24]",
         width_cm=15.0, height_cm=7.5

@@ -72,6 +72,8 @@ export interface ISystemBranding extends Document {
   guideMapDesc?: string;
   // Thông tin thực địa & Bản đồ Google Maps do Admin quản lý
   guideOpeningDays?: string;
+  guideOpenDaysOfWeek?: number[];
+  guideClosedDates?: { date: string; reason?: string }[];
   guideMorningHours?: string;
   guideAfternoonHours?: string;
   guideClosedNote?: string;
@@ -368,6 +370,14 @@ const SystemBrandingSchema = new Schema<ISystemBranding>(
       default: 'Thứ Ba – Chủ Nhật',
       trim: true
     },
+    guideOpenDaysOfWeek: {
+      type: [Number],
+      default: [2, 3, 4, 5, 6, 0]
+    },
+    guideClosedDates: {
+      type: [{ date: String, reason: String }],
+      default: []
+    },
     guideMorningHours: {
       type: String,
       default: '08:00 – 11:30',
@@ -613,6 +623,8 @@ export const DEFAULT_BRANDING = {
   guideMapTitle: 'Sơ đồ mặt bằng các gian trưng bày',
   guideMapDesc: 'Bản đồ kiến trúc không gian và vị trí các gian phòng trưng bày tại Bảo tàng Lịch sử TP.HCM',
   guideOpeningDays: 'Thứ Ba – Chủ Nhật',
+  guideOpenDaysOfWeek: [2, 3, 4, 5, 6, 0],
+  guideClosedDates: [],
   guideMorningHours: '08:00 – 11:30',
   guideAfternoonHours: '13:30 – 17:00',
   guideClosedNote: 'Thứ Hai: Đóng cửa định kỳ để bảo quản hiện vật.',

@@ -193,6 +193,7 @@ class FloorPlanTopologyAnalyzer:
             {"num": 1, "code": "P-01", "name": "Thời Nguyên thủy", "period": "Thời kỳ tiền sử & sơ sử", "category": "Tiền sử Việt Nam", "x": 33.9, "y": 66.1, "w": 17.1, "h": 8.7, "is_entrance": True},
             {"num": 2, "code": "P-02", "name": "Thời dựng nước và giữ nước", "period": "Hùng Vương - An Dương Vương", "category": "Khởi nguyên dân tộc", "x": 24.8, "y": 66.1, "w": 9.0, "h": 8.7},
             {"num": 3, "code": "P-03", "name": "Thời Ngô - Đinh - Tiền Lê", "period": "Thế kỷ X - Độc lập tự chủ", "category": "Độc lập tự chủ", "x": 24.8, "y": 56.1, "w": 9.0, "h": 10.0},
+            {"num": 19, "code": "MO-CO", "name": "Xác ướp Xóm Cải (Mộ cổ Sài Gòn)", "period": "Thế kỷ XIX - Di tích khảo cổ học Sài Gòn", "category": "Khảo cổ học - Mộ cổ", "x": 17.7, "y": 56.1, "w": 7.1, "h": 9.4},
             {"num": 4, "code": "P-04", "name": "Thời Lý", "period": "Thế kỷ XI - XIII: Văn minh Đại Việt", "category": "Vương triều Lý", "x": 24.8, "y": 47.4, "w": 9.0, "h": 8.7},
             {"num": 5, "code": "P-05", "name": "Thời Trần - Hồ", "period": "Thế kỷ XIII - XV", "category": "Vương triều Trần - Hồ", "x": 33.9, "y": 47.4, "w": 18.1, "h": 8.7},
             {"num": 6, "code": "P-06", "name": "Văn hóa Champa", "period": "Thế kỷ II - XVII", "category": "Di sản miền Trung", "x": 33.9, "y": 15.5, "w": 7.1, "h": 27.4},
@@ -234,6 +235,7 @@ class FloorPlanTopologyAnalyzer:
         raw_connections = [
             (1, 2, "Sang Phòng 2 (Thời dựng nước)"),
             (2, 3, "Lên Phòng 3 (Thời Ngô - Đinh - Tiền Lê)"),
+            (3, 19, "Vào Phòng Xác ướp Xóm Cải (Mộ cổ Sài Gòn)"),
             (3, 4, "Lên Phòng 4 (Thời Lý)"),
             (4, 5, "Sang Phòng 5 (Thời Trần - Hồ)"),
             (5, 6, "Lên Phòng 6 (Văn hóa Champa)"),

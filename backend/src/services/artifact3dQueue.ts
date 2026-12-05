@@ -16,6 +16,7 @@ import { sendToRabbitMQ, consumeRabbitMQ, QUEUES } from './rabbitmq';
 import { acquireUser3DLock, releaseUser3DLock, generate3DWithTrellis, pingTrellis } from './trellisClient.js';
 import { uploadToR2 } from './r2.js';
 import { broadcastRealtimeEvent } from './realtimeSync.js';
+import { logBenchmark } from '../utils/benchmarkLogger.js';
 
 const PYTHON_PATH = process.env.PYTHON_PATH || (process.platform === 'win32'
   ? 'C:\\Users\\HUYNH TAN LOC\\AppData\\Local\\Programs\\Python\\Python312\\python.exe'
@@ -270,7 +271,7 @@ async function runLocalVpsReconstruction(
           resolve({ success: true, glbPath: outGlbPath });
         }
       } else {
-        reject(new Error(stderrData || `Tiến trình Python thoát với mã lỗi ${code}`));
+        reject(new Error(`${stdoutData.trim() ? stdoutData.trim() + ' | ' : ''}${stderrData.trim() || `Tiến trình Python thoát với mã lỗi ${code}`}`));
       }
     });
     proc.on('error', (err) => reject(err));
@@ -293,12 +294,18 @@ async function runLocalVpsReconstruction(
     console.warn('[Local 3D Engine] R2 CDN backup bỏ qua, dùng đường dẫn cục bộ:', r2Err.message);
   }
 
-  const reconstructionMode = job.reconstructionMode || (job.backImagePath ? 'front_back' : 'single');
+  const uploadedImagesCount = 1 + extraImages.length;
+  const processedImagesCount = 1 + (job.backImagePath && fs.existsSync(job.backImagePath) ? 1 : 0);
+  const effectiveMode = uploadedImagesCount === 1 ? 'single' : (job.reconstructionMode || (processedImagesCount > 1 ? 'front_back' : 'single'));
+  const modeDetail = uploadedImagesCount === 1
+    ? 'single - 1 ảnh'
+    : `${effectiveMode} - ${uploadedImagesCount} ảnh tải lên, xử lý ${processedImagesCount} ảnh trước/sau`;
+
   let fileHash = computeFileHash(imagePath);
   if (job.backImagePath && fs.existsSync(job.backImagePath)) {
     fileHash += `_back_${computeFileHash(job.backImagePath).substring(0, 8)}`;
   }
-  fileHash += `_local_vps_${reconstructionMode}_v19`;
+  fileHash += `_local_vps_${effectiveMode}_v19`;
 
   const metadata = {
     aiEngine: 'local_vps',
@@ -306,8 +313,9 @@ async function runLocalVpsReconstruction(
     format: 'glb',
     sizeBytes: fileSize,
     generationTimeSeconds: elapsedSeconds,
-    reconstructionMode,
-    inputImagesCount: 1 + (job.backImagePath ? 1 : 0),
+    reconstructionMode: effectiveMode,
+    inputImagesCount: uploadedImagesCount,
+    processedImagesCount,
     vertices: pyResult.vertices || 0,
     faces: pyResult.faces || 0,
     isWatertight: pyResult.isWatertight ?? true,
@@ -332,6 +340,17 @@ async function runLocalVpsReconstruction(
   await cacheDelPattern('artifacts:*');
   job.status = 'completed';
   console.log(`[Local 3D Engine] ✓ Hoàn tất tạo 3D trên VPS! Model: ${finalModelUrl} (${(fileSize/1024/1024).toFixed(2)}MB, ${elapsedSeconds}s)`);
+  void logBenchmark({
+    module: 'ARTIFACTS',
+    action: 'BENCHMARK_3D_LOCAL_CPU',
+    label: `Tái tạo cổ vật 3D (${artifactId})`,
+    engineOrMethod: `Local CPU (${modeDetail})`,
+    durationMs: Math.round(elapsedSeconds * 1000),
+    resolutionOrMesh: `${pyResult.vertices || 0} vertices / ${pyResult.faces || 0} faces (GLB)`,
+    sizeBytes: fileSize,
+    inputCount: uploadedImagesCount,
+    extra: { artifactId, model3dUrl: finalModelUrl, processedImagesCount, isWatertight: metadata.isWatertight },
+  });
 
   broadcastRealtimeEvent('artifacts_updated', {
     action: 'update',
@@ -466,6 +485,17 @@ async function runJobInternal(job: I3DJobData): Promise<void> {
     await cacheDelPattern('artifacts:*');
     job.status = 'completed';
     console.log(`[3D Consumer] ✓ TRELLIS Job ${jobId} hoàn tất! Model: ${finalModelUrl} (${(trellisRes.sizeBytes/1024/1024).toFixed(2)}MB, ${trellisRes.generationTimeSeconds}s)`);
+    void logBenchmark({
+      module: 'ARTIFACTS',
+      action: 'BENCHMARK_3D_TRELLIS_GPU',
+      label: `Tái tạo cổ vật 3D (${artifactId})`,
+      engineOrMethod: `AI TRELLIS Cloud GPU (${reconstructionMode})`,
+      durationMs: Math.round((trellisRes.generationTimeSeconds || 0) * 1000),
+      resolutionOrMesh: `PBR Textured Mesh (GLB)`,
+      sizeBytes: trellisRes.sizeBytes,
+      inputCount: inputImagesCount,
+      extra: { artifactId, model3dUrl: finalModelUrl, jobId },
+    });
 
     // Broadcast real-time để client tự động hiển thị model 3D mới (không cần reload trang)
     broadcastRealtimeEvent('artifacts_updated', {
@@ -477,20 +507,14 @@ async function runJobInternal(job: I3DJobData): Promise<void> {
 
   } catch (trellisErr: any) {
     const rawMsg = trellisErr.message || 'Lỗi không xác định từ TRELLIS';
-    const isRateLimitOrQuota = rawMsg.includes('ZeroGPU quota') || rawMsg.includes('Rate Limit') || rawMsg.includes('429') || rawMsg.includes('exceeded') || rawMsg.includes('403');
+    const isRateLimitOrQuota = rawMsg.includes('ZeroGPU') || rawMsg.includes('quota') || rawMsg.includes('Rate Limit') || rawMsg.includes('429') || rawMsg.includes('exceeded') || rawMsg.includes('403');
 
-    // NẾU HẾT HẠN MỨC TOKEN CLOUD GPU: TỰ ĐỘNG CHUYỂN SANG ĐỘNG CƠ CỤC BỘ LOCAL VPS
-    if (isRateLimitOrQuota) {
-      console.warn(`[3D Consumer] ⚠️ HuggingFace TRELLIS tạm hết hạn mức ZeroGPU (${rawMsg}). Hệ thống tự động chuyển sang Động cơ Cục bộ (Local VPS Engine)...`);
-      try {
-        await runLocalVpsReconstruction(job, outGlbPath, model3dUrl, artifactId, imagePath, extraImages);
-        return;
-      } catch (localFallbackErr: any) {
-        console.error(`[3D Consumer] Fallback Local VPS cũng gặp lỗi:`, localFallbackErr.message);
-      }
-    }
+    // Không âm thầm fallback sang CPU nếu người dùng đã chủ động chọn TRELLIS!
+    // Báo lỗi rõ ràng để người dùng biết và có thể đổi HF_TOKEN hoặc bấm thử lại sau, tránh việc âm thầm chuyển sang CPU tạo ra mô hình thô không mong muốn.
+    const errMsg = isRateLimitOrQuota
+      ? 'Hết hạn mức ZeroGPU trên Hugging Face Spaces (Quota Exceeded). Vui lòng cập nhật HF_TOKEN hoặc thử lại sau khi hạn mức hồi phục!'
+      : (rawMsg.startsWith('TRELLIS 3D') || rawMsg.startsWith('Lỗi') ? rawMsg : `Lỗi dựng 3D TRELLIS: ${rawMsg}`);
 
-    const errMsg = rawMsg.startsWith('TRELLIS 3D') || rawMsg.startsWith('Lỗi') ? rawMsg : `Lỗi dựng 3D: ${rawMsg}`;
     console.error(`[3D Consumer] ✗ TRELLIS Job ${jobId} thất bại:`, errMsg);
     job.status = 'failed';
     job.error = errMsg;

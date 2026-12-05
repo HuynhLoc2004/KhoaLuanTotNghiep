@@ -1,4 +1,4 @@
-import { MuseumRoom, Hotspot, TopicItem, AuthUser, RoleItem, SendOtpResponse, AuthResponse, MaintenanceStatus, SystemBranding, Artifact, FloorPlanMap, UserItem, UserListResponse, AdminTicketListResponse, AISettings, AIChatResponse, AITopicOption, UserProfile, UserTicket, BookTicketPayload, TicketTypeItem, TicketTimeSlotItem, TicketCatalogData, TicketCheckoutPayload, TicketCheckoutResponse, AdminOrderItem, AdminOrdersResponse, NavigationResult, FloorPlanNavSettings, FloorPlanNavLog, SystemLogItem, SystemLogStats, AnalyticsResponse, AnalyticsData } from '../types';
+import { MuseumRoom, Hotspot, TopicItem, AuthUser, RoleItem, SendOtpResponse, AuthResponse, MaintenanceStatus, SystemBranding, Artifact, FloorPlanMap, UserItem, UserListResponse, AdminTicketListResponse, AISettings, AIChatResponse, AITopicOption, UserProfile, UserTicket, BookTicketPayload, TicketTypeItem, TicketTimeSlotItem, TicketCatalogData, TicketCheckoutPayload, TicketCheckoutResponse, AdminOrderItem, AdminOrdersResponse, NavigationResult, FloorPlanNavSettings, FloorPlanNavLog, SystemLogItem, SystemLogStats, AnalyticsResponse, AnalyticsData, SupportConversation } from '../types';
 
 export const API_ROOT = import.meta.env.VITE_API_URL
   ? import.meta.env.VITE_API_URL.replace(/\/$/, '')
@@ -34,6 +34,19 @@ export const resolveMediaUrl = (path?: string, fallback: string = ''): string =>
     trimmed = trimmed.replace(/\/image\/upload\/(v\d+\/)?/i, (m, v) => `/image/upload/fl_sanitize/${v || ''}`);
   }
 
+  // Tự động tối ưu hình ảnh Cloudinary (f_auto, q_auto, w_800) để tải nhanh gấp 10-20 lần, tiết kiệm băng thông di động
+  if (
+    trimmed.includes('res.cloudinary.com') &&
+    trimmed.includes('/image/upload/') &&
+    !trimmed.includes('f_auto') &&
+    !trimmed.toLowerCase().includes('.svg') &&
+    !trimmed.toLowerCase().includes('.glb') &&
+    !trimmed.toLowerCase().includes('.gltf') &&
+    !trimmed.toLowerCase().includes('.mp3')
+  ) {
+    trimmed = trimmed.replace(/\/image\/upload\/(v\d+\/)?/i, (m, v) => `/image/upload/f_auto,q_auto,w_800/${v || ''}`);
+  }
+
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
     return trimmed;
   }
@@ -64,6 +77,109 @@ export const safeJson = async (res: Response, defaultError = 'Lỗi kết nối 
     throw new Error(defaultError);
   }
 };
+
+/**
+ * ==============================================================================
+ * CƠ CHẾ 2 TOKEN BẢO MẬT CAO (ACCESS 15M + REFRESH 7D HTTPONLY COOKIE)
+ * SILENT REFRESH INTERCEPTOR - TỰ ĐỘNG LÀM MỚI TOKEN NGẦM KHI HẾT HẠN
+ * ==============================================================================
+ */
+let isRefreshing = false;
+let refreshSubscribers: ((token: string) => void)[] = [];
+
+const subscribeTokenRefresh = (cb: (token: string) => void) => {
+  refreshSubscribers.push(cb);
+};
+
+const onRefreshed = (token: string) => {
+  refreshSubscribers.forEach((cb) => cb(token));
+  refreshSubscribers = [];
+};
+
+export const refreshAuthToken = async (): Promise<string | null> => {
+  try {
+    const fetchFn = (window as any).__originalFetch || window.fetch;
+    const res = await fetchFn(`${API_BASE}/auth/refresh-token`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    const json = await res.json();
+    if (json && json.success && json.token) {
+      localStorage.setItem('museum_admin_token', json.token);
+      if (json.user) {
+        localStorage.setItem('museum_admin_user', JSON.stringify(json.user));
+      }
+      // Đồng bộ cookie cho Nginx và Grafana
+      document.cookie = `museum_admin_token=${encodeURIComponent(json.token)}; path=/; max-age=900; SameSite=Lax`;
+      window.dispatchEvent(new CustomEvent('museum:token_refreshed', { detail: { token: json.token, user: json.user } }));
+      return json.token;
+    }
+  } catch (err) {
+    console.warn('[Silent Token Refresh Failed]:', err);
+  }
+  return null;
+};
+
+// Thiết lập Interceptor toàn cục cho window.fetch để tự động bắt lỗi 401
+if (typeof window !== 'undefined' && !(window as any).__fetchInterceptorInstalled) {
+  const originalFetch = window.fetch.bind(window);
+  (window as any).__originalFetch = originalFetch;
+
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const reqInit = { ...init };
+    // Luôn gửi kèm credentials để tự động gửi HttpOnly Refresh Token
+    if (!reqInit.credentials) {
+      reqInit.credentials = 'include';
+    }
+
+    let res = await originalFetch(input, reqInit);
+
+    const urlStr = typeof input === 'string' ? input : (input instanceof Request ? input.url : '');
+    const isAuthBypass =
+      urlStr.includes('/auth/login') ||
+      urlStr.includes('/auth/verify-otp') ||
+      urlStr.includes('/auth/send-otp') ||
+      urlStr.includes('/auth/refresh-token') ||
+      urlStr.includes('/auth/logout');
+
+    // Nếu trả về lỗi 401 do Access Token (15 phút) hết hạn
+    if (res.status === 401 && !isAuthBypass && (reqInit as any)._retry !== true) {
+      (reqInit as any)._retry = true;
+
+      if (!isRefreshing) {
+        isRefreshing = true;
+        const newToken = await refreshAuthToken();
+        isRefreshing = false;
+
+        if (newToken) {
+          onRefreshed(newToken);
+          const headers = new Headers(reqInit.headers || {});
+          headers.set('Authorization', `Bearer ${newToken}`);
+          reqInit.headers = headers;
+          return originalFetch(input, reqInit);
+        } else {
+          // Cả Refresh Token cũng hết hạn (quá 7 ngày) -> Đăng xuất phiên
+          window.dispatchEvent(new CustomEvent('museum:auth_expired'));
+        }
+      } else {
+        // Đang có một tiến trình refresh chạy, xếp hàng chờ token mới rồi replay
+        return new Promise((resolve) => {
+          subscribeTokenRefresh(async (newToken: string) => {
+            const headers = new Headers(reqInit.headers || {});
+            headers.set('Authorization', `Bearer ${newToken}`);
+            reqInit.headers = headers;
+            resolve(originalFetch(input, reqInit));
+          });
+        });
+      }
+    }
+
+    return res;
+  };
+
+  (window as any).__fetchInterceptorInstalled = true;
+}
 
 export const api = {
   async getRooms(): Promise<MuseumRoom[]> {
@@ -335,6 +451,14 @@ export const api = {
     return json;
   },
 
+  async refreshToken(): Promise<{ success: boolean; token?: string; user?: AuthUser }> {
+    const token = await refreshAuthToken();
+    if (token) {
+      return { success: true, token };
+    }
+    return { success: false };
+  },
+
   async loginCredentials(usernameOrEmail: string, password: string): Promise<AuthResponse> {
     const res = await fetch(`${API_BASE}/auth/login-credentials`, {
       method: 'POST',
@@ -453,6 +577,40 @@ export const api = {
     const json = await res.json();
     if (!json.success) throw new Error(json.message || 'Lỗi tải thông số hệ thống');
     return json.info;
+  },
+
+  // === SAO LƯU & XUẤT CƠ SỞ DỮ LIỆU BẢO TÀNG (DATABASE BACKUP) ===
+  async getBackupStats(): Promise<{
+    mongo: { rooms: number; panoramas: number; artifacts: number };
+    postgres: { orders: number; tickets: number };
+    timestamp: string;
+  }> {
+    const res = await fetch(`${API_BASE}/system/backup/stats?t=${Date.now()}`, {
+      headers: getAuthHeaders(true),
+      cache: 'no-store'
+    });
+    const json = await res.json();
+    if (!json.success) throw new Error(json.message || 'Lỗi tải thống kê sao lưu');
+    return json.data;
+  },
+
+  async downloadDatabaseBackup(): Promise<void> {
+    const res = await fetch(`${API_BASE}/system/backup/download?t=${Date.now()}`, {
+      headers: getAuthHeaders(true),
+      cache: 'no-store'
+    });
+    if (!res.ok) throw new Error('Lỗi tải bản sao lưu cơ sở dữ liệu');
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const now = new Date();
+    const dateStr = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    a.download = `museum_database_backup_${dateStr}.json`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
   },
 
   // === QUẢN TRỊ NHẬN DIỆN THƯƠNG HIỆU ĐA BẢO TÀNG (SYSTEM BRANDING) ===
@@ -1382,6 +1540,26 @@ export const api = {
     return json;
   },
 
+  async clearSystemLogs(scope: 'all' | 'warn_only' | 'non_error' = 'all'): Promise<{ success: boolean; message: string; deletedCount: number }> {
+    const res = await fetch(`${API_BASE}/system/logs/clear`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ scope })
+    });
+    const json = await safeJson(res, 'Không thể xóa nhật ký hệ thống');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi xóa nhật ký hệ thống');
+    return json;
+  },
+
+  async deleteSystemLog(id: string): Promise<void> {
+    const res = await fetch(`${API_BASE}/system/logs/${id}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(true)
+    });
+    const json = await safeJson(res, 'Không thể xóa bản ghi nhật ký');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi xóa bản ghi nhật ký');
+  },
+
   async exportSystemLogs(params?: { level?: string; module?: string; limit?: number; lang?: string }): Promise<void> {
     const query = new URLSearchParams();
     if (params?.level && params.level !== 'all') query.append('level', params.level);
@@ -1556,6 +1734,181 @@ export const api = {
     const json = await safeJson(res, 'Không thể tải dữ liệu báo cáo thống kê');
     if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi tải dữ liệu báo cáo thống kê');
     return json;
+  },
+
+  // =========================================================================
+  // SUPPORT LIVE CHAT (KHÁCH ĐĂNG NHẬP <-> QUẢN LÝ BẢO TÀNG)
+  // =========================================================================
+  async uploadSupportChatMedia(file: File): Promise<{ url: string; type: 'image' | 'video'; name?: string; size?: number }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${API_BASE}/support-chat/upload`, {
+      method: 'POST',
+      headers: getAuthHeaders(false),
+      body: formData
+    });
+    const json = await safeJson(res, 'Không thể tải lên tệp đính kèm');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi tải lên tệp đính kèm');
+    return json.media;
+  },
+
+  async getMySupportChatPage(
+    peek = false,
+    limit = 30,
+    before?: string
+  ): Promise<{ conversation: SupportConversation; hasMore: boolean; totalMessages: number }> {
+    const params = new URLSearchParams();
+    if (peek) params.set('peek', '1');
+    params.set('limit', String(limit));
+    if (before) params.set('before', before);
+    params.set('_t', String(Date.now()));
+    const res = await fetch(`${API_BASE}/support-chat/my?${params.toString()}`, {
+      headers: getAuthHeaders()
+    });
+    const json = await safeJson(res, 'Không thể tải hội thoại hỗ trợ');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi tải hội thoại hỗ trợ');
+    return {
+      conversation: json.conversation,
+      hasMore: Boolean(json.hasMore),
+      totalMessages: Number(json.totalMessages || 0)
+    };
+  },
+
+  async getMySupportChat(peek = false): Promise<SupportConversation> {
+    const page = await this.getMySupportChatPage(peek, 30);
+    return page.conversation;
+  },
+
+  async sendMySupportMessage(
+    text: string,
+    attachments: Array<{ url: string; type: 'image' | 'video'; name?: string; size?: number }> = []
+  ): Promise<SupportConversation> {
+    const res = await fetch(`${API_BASE}/support-chat/my/messages`, {
+      method: 'POST',
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ text, attachments })
+    });
+    const json = await safeJson(res, 'Không thể gửi tin nhắn');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi gửi tin nhắn');
+    return json.conversation;
+  },
+
+  async getAdminSupportConversations(): Promise<{ conversations: SupportConversation[]; totalUnread: number }> {
+    const res = await fetch(`${API_BASE}/support-chat/admin/conversations?_t=${Date.now()}`, {
+      headers: getAuthHeaders()
+    });
+    const json = await safeJson(res, 'Không thể tải danh sách tin nhắn khách hàng');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi tải danh sách tin nhắn');
+    return { conversations: json.conversations || [], totalUnread: json.totalUnread || 0 };
+  },
+
+  async getAdminSupportConversationPage(
+    userId: string,
+    peek = false,
+    limit = 30,
+    before?: string
+  ): Promise<{ conversation: SupportConversation; hasMore: boolean; totalMessages: number }> {
+    const params = new URLSearchParams();
+    if (peek) params.set('peek', '1');
+    params.set('limit', String(limit));
+    if (before) params.set('before', before);
+    params.set('_t', String(Date.now()));
+    const res = await fetch(`${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}?${params.toString()}`, {
+      headers: getAuthHeaders()
+    });
+    const json = await safeJson(res, 'Không thể tải chi tiết hội thoại');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi tải chi tiết hội thoại');
+    return {
+      conversation: json.conversation,
+      hasMore: Boolean(json.hasMore),
+      totalMessages: Number(json.totalMessages || 0)
+    };
+  },
+
+  async getAdminSupportConversation(userId: string, peek = false): Promise<SupportConversation> {
+    const page = await this.getAdminSupportConversationPage(userId, peek, 30);
+    return page.conversation;
+  },
+
+  async replyAdminSupportConversation(
+    userId: string,
+    text: string,
+    attachments: Array<{ url: string; type: 'image' | 'video'; name?: string; size?: number }> = []
+  ): Promise<SupportConversation> {
+    const res = await fetch(`${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}/reply`, {
+      method: 'POST',
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ text, attachments })
+    });
+    const json = await safeJson(res, 'Không thể gửi phản hồi');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi gửi phản hồi');
+    return json.conversation;
+  },
+
+  async updateSupportConversationStatus(userId: string, status: 'open' | 'resolved'): Promise<SupportConversation> {
+    const res = await fetch(`${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}/status`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ status })
+    });
+    const json = await safeJson(res, 'Không thể cập nhật trạng thái hội thoại');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi cập nhật trạng thái');
+    return json.conversation;
+  },
+
+  async deleteMySupportMessage(messageId: string): Promise<SupportConversation> {
+    const res = await fetch(`${API_BASE}/support-chat/my/messages/${encodeURIComponent(messageId)}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    const json = await safeJson(res, 'Không thể xóa tin nhắn');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi xóa tin nhắn');
+    return json.conversation;
+  },
+
+  async deleteAdminSupportMessage(userId: string, messageId: string): Promise<SupportConversation> {
+    const res = await fetch(
+      `${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}/messages/${encodeURIComponent(messageId)}`,
+      {
+        method: 'DELETE',
+        headers: getAuthHeaders()
+      }
+    );
+    const json = await safeJson(res, 'Không thể xóa tin nhắn');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi xóa tin nhắn');
+    return json.conversation;
+  },
+
+  async toggleHideAdminSupportMessage(
+    userId: string,
+    messageId: string,
+    hidden: boolean
+  ): Promise<SupportConversation> {
+    const res = await fetch(
+      `${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}/messages/${encodeURIComponent(messageId)}/hide`,
+      {
+        method: 'PATCH',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({ hidden })
+      }
+    );
+    const json = await safeJson(res, 'Không thể ẩn/hiện tin nhắn');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi cập nhật hiển thị tin nhắn');
+    return json.conversation;
+  },
+
+  async toggleHideAdminConversation(userId: string, hidden: boolean): Promise<SupportConversation> {
+    const res = await fetch(
+      `${API_BASE}/support-chat/admin/conversations/${encodeURIComponent(userId)}/hide`,
+      {
+        method: 'PATCH',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({ hidden })
+      }
+    );
+    const json = await safeJson(res, 'Không thể ẩn/bỏ ẩn hội thoại');
+    if (!res.ok || !json.success) throw new Error(json.message || 'Lỗi ẩn/bỏ ẩn hội thoại');
+    return json.conversation;
   }
 };
 

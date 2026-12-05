@@ -25,6 +25,7 @@ import { splatRouter } from './routes/splat.js';
 import { aiRouter } from './routes/ai.js';
 import { logsRouter } from './routes/logs.js';
 import { analyticsRouter } from './routes/analytics.js';
+import { supportChatRouter } from './routes/supportChat.js';
 import { systemLogger } from './services/systemLogger.js';
 import { seedDefaultLanguages } from './models/Language.js';
 import { seedDefaultRoles } from './models/Role.js';
@@ -36,6 +37,8 @@ import { initRealtimeRedisSubscriber } from './services/realtimeSync.js';
 import { initPostgresTables, getPgStatus } from './db/postgres.js';
 import { runStartupDataSync } from './db/syncEngine.js';
 import { connectRabbitMQ, getRabbitMQStatus } from './services/rabbitmq.js';
+import cookieParser from 'cookie-parser';
+import { metricsMiddleware, getPrometheusMetrics, register } from './services/metrics.js';
 
 dotenv.config({ path: path.join(process.cwd(), '..', '.env') });
 dotenv.config();
@@ -44,13 +47,28 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors({
-  origin: '*',
+  origin: (_origin, callback) => callback(null, true),
+  credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-  allowedHeaders: ['*']
+  allowedHeaders: ['Content-Type', 'Authorization', 'Cache-Control', 'Pragma', 'Expires', 'X-Requested-With']
 }));
 
+app.use(cookieParser());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+// Prometheus HTTP Metrics Middleware (Đo lường thời gian đáp ứng và lưu lượng API)
+app.use(metricsMiddleware);
+
+// Cổng xuất số liệu định dạng Prometheus cho Grafana/Prometheus thu thập (Scrape)
+app.get('/metrics', async (_req, res) => {
+  try {
+    res.setHeader('Content-Type', register.contentType);
+    res.send(await getPrometheusMetrics());
+  } catch (err: any) {
+    res.status(500).send(err?.message || 'Error generating prometheus metrics');
+  }
+});
 
 import fs from 'fs';
 import { PanoramaModel } from './models/Panorama.js';
@@ -60,7 +78,9 @@ app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads')
   maxAge: '30d',
   immutable: true,
   setHeaders: (res, filePath) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (!res.getHeader('Access-Control-Allow-Origin')) {
+      if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
@@ -86,7 +106,7 @@ app.get('/uploads/:filename', async (req, res, next) => {
 
   const localPath = path.join(process.cwd(), 'public', 'uploads', filename);
   if (fs.existsSync(localPath)) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     return res.sendFile(localPath);
@@ -116,7 +136,7 @@ app.get('/uploads/:filename', async (req, res, next) => {
 
         const contentType = response.headers.get('content-type') || (filename.endsWith('.png') ? 'image/png' : 'image/jpeg');
         res.setHeader('Content-Type', contentType);
-        res.setHeader('Access-Control-Allow-Origin', '*');
+        if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -142,7 +162,7 @@ app.get('/uploads/:filename', async (req, res, next) => {
             fs.writeFileSync(localPath, buffer);
           } catch {}
           res.setHeader('Content-Type', 'image/jpeg');
-          res.setHeader('Access-Control-Allow-Origin', '*');
+          if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
           res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
           res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
           return res.send(buffer);
@@ -151,11 +171,64 @@ app.get('/uploads/:filename', async (req, res, next) => {
     }
   } catch {}
 
+  try {
+    const remoteRes = await fetch(`https://museumhcm.duckdns.org/uploads/${encodeURIComponent(filename)}`);
+    if (remoteRes.ok) {
+      const buffer = Buffer.from(await remoteRes.arrayBuffer());
+      try {
+        const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
+        if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+        fs.writeFileSync(localPath, buffer);
+      } catch {}
+      res.setHeader('Content-Type', remoteRes.headers.get('content-type') || 'image/jpeg');
+      if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      return res.send(buffer);
+    }
+  } catch {}
+
+  next();
+});
+
+app.get(/^\/uploads\/(.+)$/, async (req, res, next) => {
+  const relPath = req.params[0];
+  if (!relPath || relPath.includes('..') || relPath.includes('\\')) {
+    return next();
+  }
+  const safeSegments = relPath.split('/').filter(Boolean);
+  if (safeSegments.length === 0) return next();
+  const localPath = path.join(process.cwd(), 'public', 'uploads', ...safeSegments);
+  if (fs.existsSync(localPath)) {
+    if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    return res.sendFile(localPath);
+  }
+  try {
+    const encodedPath = safeSegments.map((s) => encodeURIComponent(s)).join('/');
+    const remoteRes = await fetch(`https://museumhcm.duckdns.org/uploads/${encodedPath}`);
+    if (remoteRes.ok) {
+      const buffer = Buffer.from(await remoteRes.arrayBuffer());
+      try {
+        const localDir = path.dirname(localPath);
+        if (!fs.existsSync(localDir)) fs.mkdirSync(localDir, { recursive: true });
+        fs.writeFileSync(localPath, buffer);
+      } catch {}
+      const ct = remoteRes.headers.get('content-type') || (relPath.endsWith('.glb') ? 'model/gltf-binary' : 'application/octet-stream');
+      res.setHeader('Content-Type', ct);
+      if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      return res.send(buffer);
+    }
+  } catch {}
   next();
 });
 
 // API routes
 app.use('/api/auth', authRouter);
+app.use('/api/support-chat', supportChatRouter);
 app.use('/api/rooms', roomsRouter);
 app.use('/api/topics', topicsRouter);
 app.use('/api/upload', uploadRouter);
@@ -182,8 +255,10 @@ app.use((req, res, next) => {
     const durationMs = Date.now() - start;
     const isMutation = ['POST', 'PUT', 'DELETE', 'PATCH'].includes(req.method);
     const isError = res.statusCode >= 400;
+    const isApiRoute = req.path.startsWith('/api/');
 
-    if ((isMutation || isError) && !req.path.startsWith('/api/system/logs')) {
+    // Chỉ ghi nhận nhật ký cho các route thuộc nghiệp vụ của bảo tàng (/api/...) và bỏ qua route log nội bộ
+    if (isApiRoute && (isMutation || isError) && !req.path.startsWith('/api/system/logs')) {
       let module: any = 'SYSTEM';
       if (req.path.startsWith('/api/rooms')) module = 'ROOMS';
       else if (req.path.startsWith('/api/artifacts')) module = 'ARTIFACTS';

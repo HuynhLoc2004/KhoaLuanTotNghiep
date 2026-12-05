@@ -312,6 +312,155 @@ def add_chapter_2(doc, helper):
         width_cm=15.0, height_cm=7.5
     )
     
+    # 2.1.8.1. Nguyên lý tái tạo thể tích 3D nội bộ bằng thuật toán đối xứng trục (Local CPU Server)
+    helper.add_heading_4(doc, "2.1.8.1. Nguyên lý tái tạo thể tích 3D nội bộ bằng thuật toán đối xứng trục (Local CPU Server)")
+    helper.add_body_p(doc,
+        "Động cơ tự phát triển nội bộ trên máy chủ CPU (Module artifact_3d_generator.py v15.0) hoạt động dựa trên phương pháp "
+        "tái tạo khối thể tích qua bao hình điều hòa (Harmonic Volumetric Envelope) kết hợp thuật toán Marching Cubes [11]. "
+        "Quy trình toán học gồm các bước sau:"
+    )
+    helper.add_bullet_item(doc,
+        "Sử dụng thuật toán phân ngưỡng tự động Otsu kết hợp mô hình trích xuất tiền cảnh Rembg để tách vật thể khỏi nền ảnh, "
+        "tạo mặt nạ nhị phân Silhouette Mask S(x, y) ∈ {0, 1}.",
+        bold_prefix="• Phân đoạn tiền cảnh (Foreground Silhouette Masking): "
+    )
+    helper.add_bullet_item(doc,
+        "Xác định trục đối xứng trung tâm thẳng đứng đi qua trọng tâm hình học của mặt nạ. "
+        "Với mỗi lát cắt ngang theo cao độ y, thuật toán đo bán kính biên R(y) từ trục đối xứng tới mép ngoài cùng của hiện vật. "
+        "Không gian thể tích 3D được biểu diễn qua hàm trường khoảng cách điều hòa liên tục (Harmonic Continuous Field): "
+        "F(x, y, z) = R(y) - √(x² + z²).",
+        bold_prefix="• Trường khoảng cách đối xứng trục Radial-Axial: "
+    )
+    helper.add_bullet_item(doc,
+        "Áp dụng giải thuật Marching Cubes của Lorensen & Cline trên lưới voxel 3D để trích xuất bề mặt đẳng trị (Isosurface) tại mức F(x, y, z) = 0, "
+        "sinh ra khung lưới đa giác tam giác khép kín (Watertight Mesh) chuẩn định dạng .GLB.",
+        bold_prefix="• Trích xuất bề mặt đẳng trị (Marching Cubes Isosurface): "
+    )
+    helper.add_bullet_item(doc,
+        "Mặt trước của hiện vật được chiếu trực tiếp vân ảnh gốc; áp dụng thuật toán nở biên vân (Texture Dilation) 18 chu kỳ để khử viền đen mép biên; "
+        "đồng thời tính toán đạo hàm bậc một Sobel theo hướng u và v để sinh bản đồ pháp tuyến (Normal Map) tạo độ gồ ghề cho chất liệu đồng cổ.",
+        bold_prefix="• Trải chất liệu và sinh Normal Map: "
+    )
+    helper.add_body_p(doc,
+        "Điểm khuyết và hạn chế cốt tử của Động cơ Local CPU tự tạo: "
+        "Do thuật toán dựa hoàn toàn trên 'Giả định đối xứng trục quay toán học' (Axial Symmetry Assumption), "
+        "mặt sau của mô hình 3D thực chất chỉ là bản sao phản chiếu đối xứng gương từ mặt phẳng phía trước. "
+        "Khi áp dụng cho các hiện vật điêu khắc bất đối xứng hoặc có cấu trúc khối phức tạp (như Tượng Phật ngồi kiết già, Tượng thần Shiva, Bia đá có chữ khác nhau ở hai mặt, hoặc các pho tượng có tà áo bay), "
+        "thuật toán ép toàn bộ hiện vật thành khối phồng tròn nhẵn thín như bóng nước. Toàn bộ nếp gấp áo cà sa, đài sen bát giác, "
+        "các góc lồi lõm đa hướng và hoa văn ở mặt sau đều bị san phẳng hoặc biến dạng tròn xoay bất hợp lý. "
+        "Ngoài ra, mô hình sinh ra có số lượng đa giác quá lớn (~95.000 polygons) nhưng lại thiếu chiều sâu chân thực."
+    )
+    
+    # 2.1.8.2. Nguyên lý mô hình nền tảng AI tạo sinh 3D Microsoft TRELLIS
+    helper.add_heading_4(doc, "2.1.8.2. Nguyên lý mô hình nền tảng AI tạo sinh 3D Microsoft TRELLIS (ZeroGPU A100)")
+    helper.add_body_p(doc,
+        "Nhằm khắc phục triệt để các khiếm khuyết hình học của thuật toán nội bộ, đề tài tích hợp Mô hình nền tảng tạo tài sản 3D hiện đại nhất "
+        "hiện nay là Microsoft TRELLIS (Large 3D Asset Creation with Structured Latents - Xiang et al., Dec. 2024 [29]). "
+        "Nguyên lý vận hành của TRELLIS được xây dựng trên 3 trụ cột khoa học đột phá:"
+    )
+    helper.add_bullet_item(doc,
+        "TRELLIS đại diện thế giới 3D dưới dạng một cấu trúc tiềm ẩn có tọa độ không gian rõ ràng (Structured Latent Representation - SLAT). "
+        "Khác với các mô hình NeRF thuần túy chỉ tái hiện trường bức xạ, SLAT mã hóa đồng thời cả đặc trưng hình học (Geometry) và thông tin diện mạo (Appearance) "
+        "vào các biến tiềm ẩn gắn trên lưới voxel 3D thưa (Sparse Voxels), cho phép mô hình nắm bắt chính xác mối quan hệ không gian đa chiều.",
+        bold_prefix="• Biểu diễn tiềm ẩn cấu trúc (Structured Latents - SLAT): "
+    )
+    helper.add_bullet_item(doc,
+        "Áp dụng kiến trúc mạng Transformer luồng hiệu chỉnh (Rectified Flow Transformers) để biến đổi có định hướng từ phân phối nhiễu ngẫu nhiên Gauss "
+        "về không gian tiềm ẩn SLAT mục tiêu tương ứng với ảnh đầu vào. Quá trình này được tối ưu hóa theo quỹ đạo đường thẳng (Straight-path Trajectory), "
+        "cho phép mô hình 'tưởng tượng' chính xác hình thái 3D toàn vẹn 360°, tái tạo hoàn hảo các phần bị khuất và mặt lưng của pho tượng chỉ từ một hoặc hai bức ảnh chụp [29].",
+        bold_prefix="• Mạng biến đổi luồng hiệu chỉnh (Rectified Flow Transformers): "
+    )
+    helper.add_bullet_item(doc,
+        "Bộ giải mã (Decoder) của TRELLIS biến đổi không gian SLAT thành mô hình đa giác Mesh sắc nét (~25.000 polygons) kết hợp kết xuất khả vi (Differentiable Rendering), "
+        "tự động sinh tập bản đồ chất liệu chuẩn điện ảnh PBR (Physically Based Rendering gồm: Albedo, Normal Map, Roughness Map) "
+        "và đóng gói thành tệp nhị phân tiêu chuẩn quốc tế .GLB [8], [29].",
+        bold_prefix="• Giải mã trích xuất lưới đa giác và chất liệu PBR: "
+    )
+    helper.add_body_p(doc,
+        "Lý do mang tính quyết định để đề tài lựa chọn tích hợp TRELLIS làm động cơ chính: "
+        "TRELLIS giải quyết hoàn hảo bài toán số hóa hiện vật bảo tàng khi không có máy quét 3D đắt tiền. "
+        "Mô hình 3D do TRELLIS tạo ra giữ đúng tỷ lệ giải phẫu học, nếp áo cà sa mềm mại, góc cạnh đài sen bát giác sắc sảo, "
+        "lưới đa giác nhẹ gấp 4 lần so với Local CPU (tối ưu hóa 60 FPS trên điện thoại di động) và chất liệu PBR phản quang chân thực dưới ánh đèn sân khấu Three.js. "
+        "Động cơ Local CPU được giữ lại trong kiến trúc như một giải pháp dự phòng an toàn (Fallback) khi hết hạn ngạch GPU hoặc mất kết nối đám mây."
+    )
+    
+    # 2.1.9. Nguyên lý ghim điểm định vị Hotspot và cơ chế chuyển cảnh không gian thực tế ảo 360°
+    helper.add_heading_3(doc, "2.1.9. Nguyên lý ghim điểm định vị Hotspot và cơ chế chuyển cảnh không gian thực tế ảo 360°")
+    helper.add_body_p(doc,
+        "Trong các hệ thống tham quan bảo tàng thực tế ảo dựa trên phép chiếu toàn cảnh Equirectangular, "
+        "Hotspot (điểm neo tương tác) đóng vai trò là cầu nối không gian và trạm tương tác thông tin sống còn [7], [37], [38]. "
+        "Nếu không có hệ thống Hotspot, người dùng chỉ có thể đứng yên tại một điểm duy nhất để xoay nhìn xung quanh mà không thể tự do di chuyển qua các gian phòng trưng bày liên hoàn. "
+        "Đề tài phân loại Hotspot thành hai nhóm đối tượng chuyên biệt:"
+    )
+    helper.add_bullet_item(doc,
+        "Đóng vai trò như các 'cổng dịch chuyển không gian ảo' (Spatial Teleportation Gateways) được đặt tại các vị trí cửa ra vào, lối đi thông phòng hoặc bậc tam cấp thực tế. "
+        "Mỗi điểm chuyển cảnh chứa thông tin định danh phòng đích (targetRoomId), góc nhìn ban đầu khi bước vào phòng (targetPitch, targetYaw) và nhãn hiển thị trực quan hướng dẫn khách.",
+        bold_prefix="1. Hotspot chuyển cảnh (Navigation Hotspot): "
+    )
+    helper.add_bullet_item(doc,
+        "Được ghim trực tiếp lên bề mặt tủ kính, bệ đá hoặc hiện vật trong bức ảnh 360°. "
+        "Khi khách tham quan nhấp chuột, hệ thống kích hoạt cửa sổ Modal hiển thị thông tin xuất xứ, kích thước, niên đại, "
+        "kích hoạt trình xem mô hình cổ vật 3D xoay 360° (.GLB) và phát thuyết minh âm thanh đa ngôn ngữ.",
+        bold_prefix="2. Hotspot thông tin hiện vật (Information / Artifact Hotspot): "
+    )
+    helper.add_body_p(doc,
+        "Về mặt bản chất toán học, một điểm Hotspot trong không gian cầu Three.js/WebGL bán kính R được định vị bằng hệ tọa độ cầu hai chiều (Pitch, Yaw) [7], [37]:"
+    )
+    helper.add_bullet_item(doc,
+        "Đại diện cho góc nâng vĩ độ (Elevation angle) theo trục thẳng đứng Y, nhận giá trị trong khoảng [-90°, +90°]. "
+        "Góc 0° tương ứng với đường chân trời ngang tầm mắt người quan sát; góc +90° hướng thẳng lên đỉnh trần nhà (Zenith); và góc -90° hướng vuông góc xuống sàn nhà (Nadir).",
+        bold_prefix="• Góc Pitch (Vĩ độ): "
+    )
+    helper.add_bullet_item(doc,
+        "Đại diện cho góc phương vị kinh độ (Azimuth angle) quay quanh trục thẳng đứng Y của không gian 3D, nhận giá trị trong khoảng [-180°, +180°]. "
+        "Góc Yaw xác định góc xoay la bàn 360 độ xung quanh tâm vị trí đứng của người tham quan.",
+        bold_prefix="• Góc Yaw (Kinh độ): "
+    )
+    helper.add_body_p(doc,
+        "Để quản trị viên có thể ghim điểm Hotspot dễ dàng và chính xác ngay trên giao diện Web mà không cần tính toán thủ công, hệ thống cài đặt thuật toán biến đổi toán học hai chiều:"
+    )
+    helper.add_body_p(doc,
+        "Chiều 1 - Từ cú nhấp chuột 2D màn hình suy biến tọa độ cầu (Dành cho Quản trị viên ghim phòng): "
+        "Khi Admin nhấp chuột tại điểm (x_screen, y_screen) trên khung nhìn trình duyệt có kích thước (W_viewport, H_viewport), "
+        "tọa độ pixel được chuẩn hóa sang Tọa độ thiết bị chuẩn (Normalized Device Coordinates - NDC) trong miền [-1, 1]:"
+    )
+    helper.add_equation(doc, "x_{ndc} = (2 · x_{screen} / W_{viewport}) - 1,    y_{ndc} = 1 - (2 · y_{screen} / H_{viewport})", "2.15")
+    helper.add_body_p(doc,
+        "Từ tọa độ NDC, công cụ Three.js Raycaster phóng một tia bức xạ từ tâm quang học của Camera xuyên qua mặt phẳng chiếu 3D. "
+        "Điểm giao cắt P(X, Y, Z) giữa tia và mặt cầu bán kính R (thỏa mãn X² + Y² + Z² = R²) cho phép tính toán chính xác góc Pitch và Yaw để lưu trữ vào cơ sở dữ liệu MongoDB [14]:"
+    )
+    helper.add_equation(doc, "Pitch = arcsin(Y / R) · (180° / π)", "2.16")
+    helper.add_equation(doc, "Yaw = arctan2(X, Z) · (180° / π)", "2.17")
+    helper.add_body_p(doc,
+        "Chiều 2 - Từ tọa độ cầu trong CSDL định vị đối tượng 3D Mesh/Sprite (Dành cho Khách tham quan): "
+        "Khi hiển thị không gian phòng, hệ thống đọc danh sách Hotspot từ API và biến đổi ngược từ cặp góc (Pitch, Yaw) thành vector tọa độ không gian Descartes 3D để ghim biểu tượng mũi tên hoặc vòng tròn nhấp nháy:"
+    )
+    helper.add_equation(doc, "X = R · cos(Pitch · π / 180°) · sin(Yaw · π / 180°)", "2.18")
+    helper.add_equation(doc, "Y = R · sin(Pitch · π / 180°)", "2.19")
+    helper.add_equation(doc, "Z = R · cos(Pitch · π / 180°) · cos(Yaw · π / 180°)", "2.20")
+    helper.add_body_p(doc,
+        "Giải thuật chuyển cảnh mượt mà giữa các gian phòng (Smooth Room Teleportation & Transition): "
+        "Khi người dùng nhấp vào Hotspot chuyển phòng, nếu thay đổi trực tiếp ảnh Texture sẽ gây ra hiện tượng sụt giảm khung hình đột ngột (Frame Drop) và nháy trắng giao diện do GPU phải phân bổ bộ nhớ giải nén ảnh Panorama độ phân giải cao 8K. "
+        "Đề tài áp dụng kỹ thuật chuyển tiếp 4 pha kết hợp điều chế độ mờ đục Alpha và tải trước bất đồng bộ [7], [37], [38]:"
+    )
+    helper.add_bullet_item(doc,
+        "Trình duyệt kích hoạt đối tượng TextureLoader tải ngầm tệp ảnh Panorama WebP của phòng đích vào bộ nhớ đệm VRAM.",
+        bold_prefix="• Pha 1 - Tải trước bất đồng bộ (Asynchronous Preload): "
+    )
+    helper.add_bullet_item(doc,
+        "Độ mờ đục (Opacity) của chất liệu mặt cầu hiện tại được giảm dần từ 1.0 về 0.0 trong thời gian 300ms theo hàm làm mượt Cubic-Bezier, tạo cảm giác không gian mờ dần tự nhiên.",
+        bold_prefix="• Pha 2 - Làm mờ khung cảnh (Fade-Out Canvas): "
+    )
+    helper.add_bullet_item(doc,
+        "Hoán đổi Texture bề mặt cầu sang ảnh của phòng đích; đồng thời gọi hàm texture.dispose() đối với phòng cũ để giải phóng VRAM, triệt tiêu nguy cơ rò rỉ bộ nhớ (Memory Leak) trên điện thoại thông minh. "
+        "Góc nhìn của camera được tái định vị về góc (targetPitch, targetYaw) do Admin đã thiết lập.",
+        bold_prefix="• Pha 3 - Hoán đổi chất liệu và góc nhìn (Swap Texture & Orient Camera): "
+    )
+    helper.add_bullet_item(doc,
+        "Độ mờ đục tăng dần từ 0.0 lên 1.0; đồng thời phát tín hiệu kích hoạt đồng bộ hóa vị trí gian phòng mới trên Sơ đồ mặt bằng Mini-map và cập nhật danh sách hiện vật trưng bày tương ứng.",
+        bold_prefix="• Pha 4 - Làm sáng không gian và đồng bộ UI (Fade-In & State Sync): "
+    )
+    
     # 2.2. Công nghệ và nền tảng phát triển hệ thống
     helper.add_heading_2(doc, "2.2. Công nghệ và nền tảng phát triển hệ thống")
     
@@ -467,6 +616,69 @@ def add_chapter_2(doc, helper):
         "Sơ đồ kiến trúc ảo hóa và điều phối container với Docker Compose & Nginx",
         "Mô hình triển khai thực tế trên máy chủ Cloud VPS gồm các container Frontend, Backend, Database và Reverse Proxy",
         width_cm=15.0, height_cm=7.5
+    )
+    
+    # 2.2.5. Nền tảng quan sát và giám sát hệ thống thời gian thực (Grafana & Prometheus)
+    helper.add_heading_3(doc, "2.2.5. Nền tảng quan sát và giám sát hệ thống thời gian thực (Grafana & Prometheus)")
+    helper.add_body_p(doc,
+        "Để đảm bảo hệ thống số hóa bảo tàng vận hành liên tục 24/7 với độ sẵn sàng cao, nhóm tác giả tích hợp nền tảng quan sát toàn diện "
+        "(Observability Platform) dựa trên sự kết hợp giữa Grafana và Prometheus [32], [35]. Mục đích cốt lõi của phân hệ này là cung cấp bức tranh "
+        "trực quan, tức thời về hai khía cạnh trọng yếu: Sức khỏe hạ tầng kỹ thuật (Hạ tầng VPS, Docker Container, độ trễ API) và Chỉ số kinh doanh nghiệp vụ "
+        "(Doanh thu bán vé trực tuyến VietQR qua PayOS, số lượng khách tham quan, tiến độ số hóa 18 phòng và kho cổ vật di sản)."
+    )
+    helper.add_body_p(doc,
+        "Về mặt kiến trúc thu thập dữ liệu, Prometheus đóng vai trò là cơ sở dữ liệu chuỗi thời gian (Time-Series Database - TSDB) thực hiện cơ chế "
+        "kéo (Pull/Scraping) các chỉ số định lượng từ các thành phần giám sát (cAdvisor thu thập số liệu tiêu thụ CPU/RAM của từng container, Node Exporter "
+        "theo dõi tải phần cứng máy chủ chủ quản). Đồng thời, Grafana Engine kết nối trực tiếp với hệ quản trị CSDL quan hệ PostgreSQL 16 thông qua tài khoản "
+        "truy vấn an toàn chỉ đọc (Read-Only user: pg_readonly). Cơ chế này đảm bảo Grafana chỉ thực hiện các lệnh SELECT tổng hợp số liệu vé và doanh thu, "
+        "hoàn toàn triệt tiêu nguy cơ sửa đổi hoặc làm rò rỉ dữ liệu gốc của bảo tàng [13], [32]."
+    )
+    helper.add_body_p(doc,
+        "Đặc biệt, để ban quản trị bảo tàng có thể theo dõi số liệu trực tiếp ngay bên trong cổng quản trị Admin (mục Báo cáo & Thống kê và Nhật ký & Giám sát) "
+        "mà không cần đăng nhập rời rạc vào cổng phụ của Grafana, nhóm nghiên cứu đã hiện thực kỹ thuật nhúng bảng điều khiển bảo mật (Secure Dashboard Embedding). "
+        "Các cơ chế an ninh mạng được cấu hình nghiêm ngặt bao gồm: kích hoạt cờ allow_embedding = true trong tệp cấu hình grafana.ini, cấu hình Cookie phiên "
+        "làm việc chuẩn SameSite=None; Secure, và thiết lập chính sách bảo mật nội dung HTTP Content-Security-Policy: frame-ancestors 'self' https://museumhcm.duckdns.org "
+        "nhằm triệt tiêu triệt để nguy cơ tấn công chiếm quyền nhấp chuột (Clickjacking) từ các tên miền giả mạo bên ngoài [18], [32]."
+    )
+    
+    # Placeholder Hình 2.14
+    helper.add_figure_placeholder(doc, "2.14",
+        "Sơ đồ kiến trúc thu thập và hiển thị dữ liệu giám sát hệ thống với Grafana & Prometheus",
+        "Mô hình tích hợp đa nguồn: Thu thập Metrics hạ tầng VPS, Container cAdvisor, APM API và CSDL PostgreSQL Read-Only nhúng bảo mật vào Admin",
+        width_cm=15.0, height_cm=7.5
+    )
+    
+    # 2.2.6. Công nghệ dịch thuật ngữ cảnh di sản và xử lý ngôn ngữ tự nhiên đa ngôn ngữ
+    helper.add_heading_3(doc, "2.2.6. Công nghệ dịch thuật ngữ cảnh di sản và xử lý ngôn ngữ tự nhiên đa ngôn ngữ")
+    helper.add_body_p(doc,
+        "Bảo tàng Lịch sử TP. Hồ Chí Minh là điểm đến văn hóa quốc tế, thường xuyên đón tiếp đông đảo du khách nước ngoài và các nhà nghiên cứu đa quốc gia. "
+        "Do đó, yêu cầu bản địa hóa ngôn ngữ không chỉ dừng lại ở việc chuyển đổi các nhãn tĩnh giao diện (UI labels) mà đòi hỏi chuyển ngữ chính xác thuật ngữ "
+        "lịch sử, niên đại triều đại và giá trị khảo cổ của từng hiện vật trưng bày [2], [28]. Nhóm nghiên cứu kết hợp công nghệ Dịch máy thần kinh (Neural Machine "
+        "Translation - NMT) của Google Cloud Translation API [36] và Mô hình ngôn ngữ lớn (LLM) Google Gemini [25], [26] để xử lý dịch thuật chuyên sâu."
+    )
+    helper.add_body_p(doc,
+        "Về mặt kiến trúc ứng dụng, nhóm tác giả đề xuất nguyên lý thiết kế phân tách độc lập giữa Ngôn ngữ giao diện hệ thống (System UI Language) và "
+        "Ngôn ngữ thuyết minh không gian/cổ vật (Entity Context Language). Trong thực tế tham quan, khách quốc tế hoặc người dùng nghiên cứu có nhu cầu giữ "
+        "giao diện hệ thống quen thuộc nhưng chủ động chuyển đổi ngôn ngữ thuyết minh của một gian phòng cụ thể hoặc một hiện vật đang xem sang tiếng Anh hoặc tiếng Pháp. "
+        "Kiến trúc này cho phép chuyển đổi ngôn ngữ cục bộ ngay trên màn hình Tour 360° một cách mượt mà mà không làm tải lại toàn bộ trang web hoặc làm xáo trộn "
+        "ngôn ngữ điều hướng chung của ứng dụng."
+    )
+    
+    # 2.2.7. Công nghệ tổng hợp giọng nói Text-to-Speech và Cơ chế lưu trữ đệm âm thanh (Audio Caching Architecture)
+    helper.add_heading_3(doc, "2.2.7. Công nghệ tổng hợp giọng nói Text-to-Speech và Cơ chế lưu trữ đệm âm thanh (Audio Caching Architecture)")
+    helper.add_body_p(doc,
+        "Để nâng cao trải nghiệm tham quan sống động như có hướng dẫn viên thực thụ tại bảo tàng, hệ thống tích hợp công nghệ tổng hợp giọng nói trí tuệ nhân tạo "
+        "Google Cloud Text-to-Speech thế hệ Neural2 [31]. Công nghệ này sử dụng mạng nơ-ron sâu mô phỏng ngữ điệu con người với chất giọng tự nhiên, ấm áp, "
+        "rất phù hợp với không gian trang nghiêm của bảo tàng lịch sử. Hệ thống áp dụng chuẩn ngôn ngữ đánh dấu tổng hợp tiếng nói (Speech Synthesis Markup Language - SSML) "
+        "để tinh chỉnh điểm ngắt nghỉ sau các niên đại lịch sử, điều chỉnh cao độ (pitch) và tốc độ đọc (speaking rate) phù hợp với từng ngôn ngữ (Việt, Anh, Pháp)."
+    )
+    helper.add_body_p(doc,
+        "Đặc biệt, nhằm tối ưu hóa chi phí gọi API đám mây và triệt tiêu độ trễ mạng khi phát âm thanh, nhóm nghiên cứu thiết kế Kiến trúc lưu trữ đệm âm thanh dạng băm "
+        "(Hash-based Audio Storage Architecture). Khi quản trị viên biên tập bài thuyết minh cho một gian phòng hoặc cổ vật, hệ thống tính toán một khóa băm tĩnh duy nhất: "
+        "AudioKey = MD5(entity_id + lang + voice_code + text_content). Hệ thống kiểm tra trong thư mục lưu trữ tĩnh /audio_cache/ xem tệp {AudioKey}.mp3 đã tồn tại hay chưa. "
+        "Nếu tệp đã tồn tại, đường dẫn tĩnh được trả về ngay lập tức với tiêu đề HTTP Cache-Control: public, max-age=31536000, immutable cho phép trình duyệt máy khách "
+        "lưu đệm vĩnh viễn và phát trực tuyến tức thì với độ trễ dưới 50ms. Nếu tệp chưa tồn tại, hệ thống mới tiến hành gọi API Google Cloud TTS để kết xuất âm thanh, "
+        "ghi tệp vào đĩa cứng máy chủ và cập nhật liên kết vào CSDL. Cơ chế này giúp bảo tàng tiết kiệm 100% chi phí gọi lại API cho các lượt nghe tiếp theo [18], [31]."
     )
     
     doc.add_page_break()

@@ -18,7 +18,9 @@ import {
   PhoneCall
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useSystemBranding } from '../../context/SystemBrandingContext';
 import { useToast } from '../../components/Toast';
+import { checkDateSchedule } from '../../utils/museumHours';
 import { api } from '../../services/api';
 import { TicketTypeItem, TicketTimeSlotItem } from '../../types';
 import { ClientNavbar } from '../../components/client/ClientNavbar';
@@ -40,6 +42,7 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
   onOpenQRScanner
 }) => {
   const { user } = useAuth();
+  const { branding } = useSystemBranding();
   const { showToast } = useToast();
 
   const [ticketTypes, setTicketTypes] = useState<TicketTypeItem[]>([]);
@@ -57,11 +60,37 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
   });
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
 
+  const getLocalDateStr = (d: Date = new Date()) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const getSlotCloseMinutes = (slot: TicketTimeSlotItem): number | null => {
+    let closeStr = slot.closeTime;
+    if (!closeStr && slot.slotName) {
+      const m = slot.slotName.match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/);
+      if (m) closeStr = m[2];
+    }
+    if (!closeStr) return null;
+    const [h, min] = closeStr.split(':').map(Number);
+    return !isNaN(h) && !isNaN(min) ? h * 60 + min : null;
+  };
+
+  const isSlotExpiredForDate = (slot: TicketTimeSlotItem, dateStr: string): boolean => {
+    const todayStr = getLocalDateStr();
+    if (dateStr > todayStr) return false;
+    if (dateStr < todayStr) return true;
+    const closeMin = getSlotCloseMinutes(slot);
+    if (closeMin === null) return false;
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    return nowMin >= closeMin - 15;
+  };
+
   // Dữ liệu đặt vé
-  const [visitDate, setVisitDate] = useState<string>(() => {
-    const today = new Date();
-    return today.toISOString().split('T')[0];
-  });
+  const [visitDate, setVisitDate] = useState<string>(() => getLocalDateStr());
   const [selectedSlot, setSelectedSlot] = useState<string>('');
   const [ticketQuantities, setTicketQuantities] = useState<Record<string, number>>({});
 
@@ -137,10 +166,19 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
       }
       if (res && res.timeSlots && res.timeSlots.length > 0) {
         setTimeSlots(res.timeSlots);
-        setSelectedSlot((prev) => {
-          const exists = res.timeSlots.some((s) => s.slotName === prev);
-          return exists ? prev : res.timeSlots[0].slotName;
-        });
+        const validSlot = res.timeSlots.find((s) => !isSlotExpiredForDate(s, visitDate));
+        if (!validSlot) {
+          const tomorrow = new Date();
+          tomorrow.setDate(tomorrow.getDate() + 1);
+          setVisitDate(getLocalDateStr(tomorrow));
+          setSelectedSlot(res.timeSlots[0].slotName);
+        } else {
+          setSelectedSlot((prev) => {
+            const prevObj = res.timeSlots.find((s) => s.slotName === prev);
+            if (prevObj && !isSlotExpiredForDate(prevObj, visitDate)) return prev;
+            return validSlot.slotName;
+          });
+        }
       }
       if (res && (res as any).operatingHours) {
         setOperatingHours((res as any).operatingHours);
@@ -197,6 +235,17 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
       return;
     }
 
+    if (!visitDate || visitDate < getLocalDateStr()) {
+      showToast('Không thể đặt vé cho ngày trong quá khứ. Vui lòng chọn từ ngày hôm nay trở đi.', 'warning');
+      return;
+    }
+
+    const chosenSlotObj = timeSlots.find((s) => s.slotName === selectedSlot);
+    if (chosenSlotObj && isSlotExpiredForDate(chosenSlotObj, visitDate)) {
+      showToast('Khung giờ này trong ngày hôm nay đã kết thúc hoặc sắp đóng cửa. Vui lòng chọn khung giờ khác hoặc ngày tiếp theo.', 'warning');
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       const res = await api.checkoutTickets({
@@ -235,6 +284,12 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
   // Xử lý tạo đơn hàng PayOS (Bắt buộc kiểm tra đăng nhập)
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    const dateCheck = checkDateSchedule(visitDate, branding.guideOpeningDays, branding.guideOpenDaysOfWeek, branding.guideClosedDates);
+    if (!dateCheck.isOpenDay) {
+      showToast(`${dateCheck.note || 'Ngày này bảo tàng đóng cửa'}. Vui lòng chọn ngày tham quan khác.`, 'warning');
+      return;
+    }
 
     // 1. Kiểm tra validation form
     if (!isFormComplete) {
@@ -345,7 +400,7 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const minSelectableDate = new Date().toISOString().split('T')[0];
+  const minSelectableDate = getLocalDateStr();
 
   return (
     <div
@@ -368,7 +423,7 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
         onOpenQRScanner={onOpenQRScanner}
       />
 
-      <main className="client-subpage" style={{ flex: 1, minHeight: 'calc(100vh - 80px)', paddingBottom: '72px' }}>
+      <main className="client-subpage" style={{ flex: 1, minHeight: 'calc(100vh - 80px)', paddingBottom: '120px' }}>
         <div className="client-container">
           {/* Header & Breadcrumb đồng bộ chuẩn các subpage */}
           <div className="client-subpage-hero" style={{ padding: '0 0 24px 0' }}>
@@ -436,7 +491,15 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
                           type="date"
                           min={minSelectableDate}
                           value={visitDate}
-                          onChange={(e) => setVisitDate(e.target.value)}
+                          onChange={(e) => {
+                            const nextDate = e.target.value < minSelectableDate ? minSelectableDate : e.target.value;
+                            setVisitDate(nextDate);
+                            const currentObj = timeSlots.find((s) => s.slotName === selectedSlot);
+                            if (currentObj && isSlotExpiredForDate(currentObj, nextDate)) {
+                              const validSlot = timeSlots.find((s) => !isSlotExpiredForDate(s, nextDate));
+                              if (validSlot) setSelectedSlot(validSlot.slotName);
+                            }
+                          }}
                           required
                           className="client-booking-input"
                         />
@@ -454,13 +517,15 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
                         >
                           {timeSlots.map((slot) => {
                             const timeText = slot.openTime && slot.closeTime ? `${slot.openTime} – ${slot.closeTime}` : '';
-                            const displayText = slot.slotName.includes('–') || slot.slotName.includes('-')
+                            const baseText = slot.slotName.includes('–') || slot.slotName.includes('-')
                               ? slot.slotName
                               : timeText
                                 ? `${slot.slotName} (${timeText})`
                                 : slot.slotName;
+                            const expired = isSlotExpiredForDate(slot, visitDate);
+                            const displayText = expired ? `${baseText} (Đã hết giờ)` : baseText;
                             return (
-                              <option key={slot.id} value={slot.slotName} style={{ background: '#0D111A', color: '#F8FAFC' }}>
+                              <option key={slot.id} value={slot.slotName} disabled={expired} style={{ background: '#0D111A', color: expired ? '#64748B' : '#F8FAFC' }}>
                                 {displayText}
                               </option>
                             );
@@ -469,10 +534,38 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
                       </div>
 
                       <div className="client-booking-full-width" style={{ marginTop: 2 }}>
+                        {(() => {
+                          const dateCheck = checkDateSchedule(visitDate, branding.guideOpeningDays, branding.guideOpenDaysOfWeek, branding.guideClosedDates);
+                          if (!dateCheck.isOpenDay) {
+                            return (
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 8,
+                                  padding: '8px 12px',
+                                  marginBottom: 8,
+                                  borderRadius: 8,
+                                  background: 'rgba(217, 83, 79, 0.12)',
+                                  border: '1px solid rgba(217, 83, 79, 0.3)',
+                                  color: '#D9534F',
+                                  fontSize: '0.78rem',
+                                  fontWeight: 500
+                                }}
+                              >
+                                <AlertCircle size={15} style={{ color: '#D9534F', flexShrink: 0 }} />
+                                <span>
+                                  Ngày <strong>{visitDate}</strong> bảo tàng tạm đóng cửa ({dateCheck.note}). Vui lòng chọn ngày khác để đặt vé.
+                                </span>
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: '0.75rem', color: '#94A3B8', lineHeight: 1.45 }}>
                           <Info size={14} style={{ color: 'var(--c-gold, #D4AF37)', flexShrink: 0, marginTop: 2 }} />
                           <span>
-                            Lịch mở cửa đón khách: <strong>{operatingHours.days || 'Thứ 3 – Chủ Nhật'}</strong> (Sáng: {operatingHours.morning || '08:00 – 11:30'} | Chiều: {operatingHours.afternoon || '13:30 – 17:00'}). Quý khách có thể mua vé và đến tham quan tự do trong khung giờ đã chọn.
+                            Lịch mở cửa đón khách: <strong>{branding.guideOpeningDays || operatingHours.days || 'Thứ 3 – Chủ Nhật'}</strong> (Sáng: {operatingHours.morning || '08:00 – 11:30'} | Chiều: {operatingHours.afternoon || '13:30 – 17:00'}). Quý khách có thể mua vé và đến tham quan tự do trong khung giờ đã chọn.
                           </span>
                         </div>
                       </div>
@@ -533,32 +626,53 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
 
                             <div className="client-ticket-actions-group">
                               <div className="client-ticket-price">
-                                {formatVND(type.price)}
+                                {type.price <= 0 ? (
+                                  <span style={{ color: '#4CAF50' }}>Miễn phí</span>
+                                ) : (
+                                  formatVND(type.price)
+                                )}
                               </div>
 
-                              {/* Bộ tăng giảm số lượng gọn gàng */}
-                              <div className="client-ticket-stepper">
-                                <button
-                                  type="button"
-                                  className="client-ticket-stepper-btn"
-                                  onClick={() => handleQuantityChange(type.code, -1)}
-                                  disabled={qty === 0}
-                                  aria-label="Giảm số lượng"
+                              {type.price <= 0 ? (
+                                <span
+                                  style={{
+                                    padding: '6px 12px',
+                                    borderRadius: 999,
+                                    background: 'rgba(76, 175, 80, 0.12)',
+                                    border: '1px solid rgba(76, 175, 80, 0.3)',
+                                    color: '#4CAF50',
+                                    fontSize: '0.76rem',
+                                    fontWeight: 600,
+                                    whiteSpace: 'nowrap',
+                                  }}
                                 >
-                                  −
-                                </button>
-                                <span className="client-ticket-stepper-val">
-                                  {qty}
+                                  Không cần đặt trước
                                 </span>
-                                <button
-                                  type="button"
-                                  className="client-ticket-stepper-btn"
-                                  onClick={() => handleQuantityChange(type.code, 1)}
-                                  aria-label="Tăng số lượng"
-                                >
-                                  +
-                                </button>
-                              </div>
+                              ) : (
+                                /* Bộ tăng giảm số lượng gọn gàng */
+                                <div className="client-ticket-stepper">
+                                  <button
+                                    type="button"
+                                    className="client-ticket-stepper-btn"
+                                    onClick={() => handleQuantityChange(type.code, -1)}
+                                    disabled={qty === 0}
+                                    aria-label="Giảm số lượng"
+                                  >
+                                    −
+                                  </button>
+                                  <span className="client-ticket-stepper-val">
+                                    {qty}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="client-ticket-stepper-btn"
+                                    onClick={() => handleQuantityChange(type.code, 1)}
+                                    aria-label="Tăng số lượng"
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           </div>
                         );
@@ -574,7 +688,7 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
                         <span>Thông tin người nhận vé</span>
                       </div>
                       {user ? (
-                        <span style={{ fontSize: '0.74rem', color: '#10B981', display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <span style={{ fontSize: '0.74rem', color: '#4CAF50', display: 'flex', alignItems: 'center', gap: 4 }}>
                           <CheckCircle size={13} /> Đã liên kết tài khoản
                         </span>
                       ) : (
@@ -984,14 +1098,14 @@ export const ClientTicketBookingPage: React.FC<ClientTicketBookingPageProps> = (
                         height: 56,
                         borderRadius: '50%',
                         background: 'rgba(34, 197, 94, 0.12)',
-                        border: '1px solid #22C55E',
+                        border: '1px solid #4CAF50',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         margin: '0 auto 12px'
                       }}
                     >
-                      <CheckCircle size={32} style={{ color: '#22C55E' }} />
+                      <CheckCircle size={32} style={{ color: '#4CAF50' }} />
                     </div>
 
                     <h3 style={{ fontSize: '1.15rem', color: '#F8FAFC', fontWeight: 600, margin: '0 0 6px 0' }}>

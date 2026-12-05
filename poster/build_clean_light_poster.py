@@ -1,9 +1,25 @@
 # -*- coding: utf-8 -*-
 """
-Script tạo Poster Khóa luận Tốt nghiệp chuẩn A0 đứng (84.1cm x 118.9cm)
-Phong cách: Clean, Modern, Minimalist, Academic Scientific Poster (English Version)
-Nền sáng (Light background: #F8FAFC), Card trắng bo góc (#FFFFFF), Viền xám nhạt (#E2E8F0)
-Màu chủ đạo: Deep Navy Blue (#0F2942), Muted Gold (#C59B27), Dark Slate (#333333)
+Script thiết kế Poster Khóa luận Tốt nghiệp chuẩn A0 đứng (84.1cm x 118.9cm)
+Đề tài: 360° VIRTUAL TOUR & HERITAGE SPACE DIGITIZATION SYSTEM FOR HO CHI MINH CITY MUSEUM OF HISTORY
+Trường: Industrial University of Ho Chi Minh City (IUH) - Faculty of Information Technology
+
+Yêu cầu nâng cấp toàn diện:
+1. 100% Tiếng Anh học thuật chuẩn quốc tế (Chuẩn báo cáo hội thảo SSRC & Poster bảo vệ khoa học).
+2. Ảnh nền là ảnh chụp chính diện Bảo tàng Lịch sử TP.HCM (media_1795529967288_6ce48745.jpg),
+   được xử lý làm mờ Gaussian và hòa trộn mờ nhẹ (92% tint trắng) để tạo chiều sâu văn hóa mà không làm ảnh hưởng chữ.
+3. Tích hợp đầy đủ danh mục Công nghệ sử dụng (Technology Stack): React 18, Three.js, Node.js,
+   PostgreSQL 16, MongoDB 7.0, Redis, RabbitMQ, Docker, Python OpenCV, COLMAP, Microsoft TRELLIS, PayOS VietQR, Google Cloud TTS.
+4. Đầy đủ các luồng chức năng & sơ đồ mới nhất từ báo cáo:
+   - Sơ đồ Kiến trúc 3 tầng
+   - Luồng Tạo không gian 360° Panorama
+   - Luồng Tái tạo hiện vật 3D (Động cơ kép CPU & AI)
+   - Luồng Sơ đồ mặt bằng & Định tuyến Dijkstra
+   - Luồng Dịch thuật 7 ngôn ngữ & Trợ lý giọng nói AI
+   - Luồng Thanh toán VietQR & Soát vé camera QR
+   - Khối Đánh giá hiệu năng SSRC & Bảng tròn điểm số Google Lighthouse Audit (Hình 4.40).
+5. Đồng bộ font chữ toàn poster (Font Arial duy nhất, phân cấp kích thước chuẩn xác).
+6. Khắc phục triệt để lỗi tràn viền (Tất cả thành phần nằm trọn vẹn trong chiều cao 118.9cm, an toàn 100%).
 """
 
 import os
@@ -17,481 +33,413 @@ def hex_to_rgb(hex_str):
     hex_str = hex_str.lstrip('#')
     return RGBColor(*(int(hex_str[i:i+2], 16) for i in (0, 2, 4)))
 
-# Bảng màu chuẩn theo yêu cầu thiết kế tối giản, học thuật
-C_BG_PAGE     = hex_to_rgb('F1F5F9')  # Nền trang xám sáng sạch sẽ
-C_CARD_BG     = hex_to_rgb('FFFFFF')  # Nền card trắng tinh tế
-C_CARD_BORDER = hex_to_rgb('CBD5E1')  # Viền card mỏng nhẹ
-C_NAVY        = hex_to_rgb('0F2942')  # Xanh Navy đậm chủ đạo cho tiêu đề
-C_GOLD        = hex_to_rgb('C59B27')  # Vàng hổ phách nhã nhặn cho điểm nhấn
-C_TEXT_DARK   = hex_to_rgb('333333')  # Chữ nội dung xám đậm sắc nét
-C_TEXT_MUTED  = hex_to_rgb('64748B')  # Chữ phụ đề / chú thích
-C_FOOTER_BG   = hex_to_rgb('0F2942')  # Thanh footer xanh navy vững chãi
+# Bảng màu chuẩn học thuật quốc tế (Minimalist Clean Academic Palette)
+C_CARD_BG     = hex_to_rgb('FFFFFF')  # Nền card trắng tinh khiết
+C_CARD_BORDER = hex_to_rgb('CBD5E1')  # Viền card mỏng, thanh nhã (Slate nhạt)
+C_IUH_BLUE    = hex_to_rgb('005BAA')  # Xanh IUH chính thức
+C_NAVY_DEEP   = hex_to_rgb('0F2942')  # Xanh Navy đậm chủ đạo
+C_TEXT_DARK   = hex_to_rgb('0F172A')  # Chữ than chì sắc nét
+C_TEXT_MUTED  = hex_to_rgb('475569')  # Chữ phụ đề trung tính dễ đọc
+C_FOOTER_BG   = hex_to_rgb('0F2942')  # Chân trang xanh Navy vững chãi
 C_WHITE       = hex_to_rgb('FFFFFF')  # Chữ trắng cho footer
+C_SUBTLE_BG   = hex_to_rgb('F8FAFC')  # Nền phụ trợ cho các khối nhỏ
+C_TECH_BG     = hex_to_rgb('F1F5F9')  # Nền khối công nghệ
 
-def create_clean_poster():
+def create_perfect_poster():
     prs = pptx.Presentation()
     prs.slide_width = Cm(84.1)
     prs.slide_height = Cm(118.9)
     blank_layout = prs.slide_layouts[6]
     slide = prs.slides.add_slide(blank_layout)
 
-    # 1. Nền trang (Light clean background)
-    bg_shape = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Cm(84.1), Cm(118.9))
-    bg_shape.fill.solid()
-    bg_shape.fill.fore_color.rgb = C_BG_PAGE
-    bg_shape.line.fill.background()
+    # 1. ẢNH NỀN BẢO TÀNG LÀM MỜ (Faded Museum Watermark Background)
+    bg_img = 'poster/assets/museum_faded_bg.jpg'
+    if os.path.exists(bg_img):
+        slide.shapes.add_picture(bg_img, 0, 0, width=Cm(84.1), height=Cm(118.9))
+    else:
+        bg_shape = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Cm(84.1), Cm(118.9))
+        bg_shape.fill.solid()
+        bg_shape.fill.fore_color.rgb = hex_to_rgb('FFFFFF')
+        bg_shape.line.fill.background()
 
-    # 2. TOP HEADER BANNER (Nền trắng bo góc, bóng mờ nhẹ)
-    hdr_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Cm(2.2), Cm(1.5), Cm(79.7), Cm(13.5))
+    # =========================================================================
+    # 2. TOP HEADER BANNER (Y = 1.2cm, Height = 10.0cm, Width = 80.5cm)
+    # =========================================================================
+    hdr_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Cm(1.8), Cm(1.2), Cm(80.5), Cm(10.0))
     hdr_box.fill.solid()
     hdr_box.fill.fore_color.rgb = C_CARD_BG
     hdr_box.line.color.rgb = C_CARD_BORDER
     hdr_box.line.width = Pt(1.5)
 
-    # Logo IUH góc trái Header (Tỷ lệ tự nhiên 349x125 -> W=11.5cm, H=4.12cm)
+    # Logo IUH góc trái Header (W = 11.2cm, H = 4.01cm)
     logo_path = 'baocaokhoaluan/assets/iuh_logo.png'
     if os.path.exists(logo_path):
-        slide.shapes.add_picture(logo_path, Cm(3.6), Cm(2.4), width=Cm(11.5), height=Cm(4.12))
+        slide.shapes.add_picture(logo_path, Cm(3.2), Cm(2.2), width=Cm(11.2), height=Cm(4.01))
 
-    # Thông tin Đơn vị đào tạo (Dải trên giữa)
-    uni_tb = slide.shapes.add_textbox(Cm(16.5), Cm(2.0), Cm(64.0), Cm(3.6))
-    tf_u = uni_tb.text_frame
-    tf_u.word_wrap = True
-    p_u1 = tf_u.paragraphs[0]
+    # Khối giữa: Tên Trường & Tiêu đề Đề tài
+    mid_tb = slide.shapes.add_textbox(Cm(15.0), Cm(1.5), Cm(47.5), Cm(9.4))
+    tf_m = mid_tb.text_frame
+    tf_m.word_wrap = True
+
+    p_u1 = tf_m.paragraphs[0]
     p_u1.alignment = PP_ALIGN.CENTER
     r_u1 = p_u1.add_run()
     r_u1.text = "INDUSTRIAL UNIVERSITY OF HO CHI MINH CITY (IUH)\n"
     r_u1.font.name = "Arial"
-    r_u1.font.size = Pt(20)
+    r_u1.font.size = Pt(16.5)
     r_u1.font.bold = True
-    r_u1.font.color.rgb = C_NAVY
+    r_u1.font.color.rgb = C_IUH_BLUE
 
-    p_u2 = tf_u.add_paragraph()
+    p_u2 = tf_m.add_paragraph()
     p_u2.alignment = PP_ALIGN.CENTER
     r_u2 = p_u2.add_run()
-    r_u2.text = "FACULTY OF INFORMATION TECHNOLOGY — SOFTWARE ENGINEERING DEPARTMENT"
+    r_u2.text = "FACULTY OF INFORMATION TECHNOLOGY — SOFTWARE ENGINEERING DEPARTMENT\n\n"
     r_u2.font.name = "Arial"
-    r_u2.font.size = Pt(15.5)
+    r_u2.font.size = Pt(13.5)
     r_u2.font.bold = True
-    r_u2.font.color.rgb = C_GOLD
+    r_u2.font.color.rgb = C_NAVY_DEEP
 
-    # Đường phân cách ngang thanh mảnh
-    h_line = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Cm(3.6), Cm(5.6), Cm(76.9), Cm(0.05))
-    h_line.fill.solid()
-    h_line.fill.fore_color.rgb = hex_to_rgb('E2E8F0')
-    h_line.line.fill.background()
-
-    # Khối Metadata Giảng viên & Sinh viên (Góc dưới trái của Header)
-    meta_tb = slide.shapes.add_textbox(Cm(3.6), Cm(6.0), Cm(26.5), Cm(8.6))
-    tf_m = meta_tb.text_frame
-    tf_m.word_wrap = True
-    
-    p_ins = tf_m.paragraphs[0]
-    r_in1 = p_ins.add_run()
-    r_in1.text = "Instructor:\n"
-    r_in1.font.name = "Arial"
-    r_in1.font.size = Pt(14)
-    r_in1.font.color.rgb = C_GOLD
-    r_in2 = p_ins.add_run()
-    r_in2.text = "PhD. Trần Thị Minh Khoa\n\n"
-    r_in2.font.name = "Arial"
-    r_in2.font.size = Pt(17.5)
-    r_in2.font.bold = True
-    r_in2.font.color.rgb = C_NAVY
-
-    p_stu = tf_m.add_paragraph()
-    r_st_l = p_stu.add_run()
-    r_st_l.text = "Students:\n"
-    r_st_l.font.name = "Arial"
-    r_st_l.font.size = Pt(14)
-    r_st_l.font.color.rgb = C_GOLD
-    
-    r_s1 = p_stu.add_run()
-    r_s1.text = "• Huỳnh Tấn Lộc   — ID: 22686171\n"
-    r_s1.font.name = "Arial"
-    r_s1.font.size = Pt(16)
-    r_s1.font.bold = True
-    r_s1.font.color.rgb = C_NAVY
-
-    r_s2 = p_stu.add_run()
-    r_s2.text = "• Trịnh Vĩ Thành   — ID: 22689411\n"
-    r_s2.font.name = "Arial"
-    r_s2.font.size = Pt(16)
-    r_s2.font.bold = True
-    r_s2.font.color.rgb = C_NAVY
-
-    r_sc = p_stu.add_run()
-    r_sc.text = "Class: DHCNTT18ATT (Cohort 2022 - 2026)"
-    r_sc.font.name = "Arial"
-    r_sc.font.size = Pt(13)
-    r_sc.font.color.rgb = C_TEXT_MUTED
-
-    # Tiêu đề chính đề tài (Tiếng Anh, chữ to, đậm, rõ ràng)
-    title_tb = slide.shapes.add_textbox(Cm(31.0), Cm(6.0), Cm(49.5), Cm(8.6))
-    tf_t = title_tb.text_frame
-    tf_t.word_wrap = True
-
-    p_t1 = tf_t.paragraphs[0]
+    p_t1 = tf_m.add_paragraph()
     p_t1.alignment = PP_ALIGN.CENTER
     r_t1 = p_t1.add_run()
-    r_t1.text = "360° VIRTUAL TOUR & HERITAGE SPACE DIGITIZATION SYSTEM\nFOR HO CHI MINH CITY MUSEUM OF HISTORY\n"
+    r_t1.text = "360° VIRTUAL TOUR & HERITAGE SPACE DIGITIZATION SYSTEM\n"
     r_t1.font.name = "Arial"
-    r_t1.font.size = Pt(26)
+    r_t1.font.size = Pt(21.5)
     r_t1.font.bold = True
-    r_t1.font.color.rgb = C_NAVY
+    r_t1.font.color.rgb = C_NAVY_DEEP
 
-    p_t2 = tf_t.add_paragraph()
+    p_t2 = tf_m.add_paragraph()
     p_t2.alignment = PP_ALIGN.CENTER
     r_t2 = p_t2.add_run()
-    r_t2.text = "Hệ thống tham quan thực tế ảo 360° & Số hóa không gian di sản Bảo tàng Lịch sử TP.HCM"
+    r_t2.text = "FOR HO CHI MINH CITY MUSEUM OF HISTORY"
     r_t2.font.name = "Arial"
-    r_t2.font.size = Pt(15.5)
+    r_t2.font.size = Pt(19.0)
     r_t2.font.bold = True
-    r_t2.font.italic = True
-    r_t2.font.color.rgb = C_GOLD
+    r_t2.font.color.rgb = C_IUH_BLUE
+
+    # Khối phải: Supervisor & Student Authors
+    meta_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Cm(63.2), Cm(1.6), Cm(18.0), Cm(9.2))
+    meta_box.fill.solid()
+    meta_box.fill.fore_color.rgb = C_SUBTLE_BG
+    meta_box.line.color.rgb = C_CARD_BORDER
+    meta_box.line.width = Pt(1.0)
+
+    meta_tb = slide.shapes.add_textbox(Cm(63.5), Cm(1.8), Cm(17.4), Cm(8.8))
+    tf_meta = meta_tb.text_frame
+    tf_meta.word_wrap = True
+
+    p_gv = tf_meta.paragraphs[0]
+    r_gv_lbl = p_gv.add_run()
+    r_gv_lbl.text = "Supervisor:\n"
+    r_gv_lbl.font.name = "Arial"
+    r_gv_lbl.font.size = Pt(12.5)
+    r_gv_lbl.font.bold = True
+    r_gv_lbl.font.color.rgb = C_IUH_BLUE
+    r_gv_val = p_gv.add_run()
+    r_gv_val.text = "PhD. Trần Thị Minh Khoa\n\n"
+    r_gv_val.font.name = "Arial"
+    r_gv_val.font.size = Pt(14.5)
+    r_gv_val.font.bold = True
+    r_gv_val.font.color.rgb = C_NAVY_DEEP
+
+    p_sv = tf_meta.add_paragraph()
+    r_sv_lbl = p_sv.add_run()
+    r_sv_lbl.text = "Student Researchers:\n"
+    r_sv_lbl.font.name = "Arial"
+    r_sv_lbl.font.size = Pt(12.5)
+    r_sv_lbl.font.bold = True
+    r_sv_lbl.font.color.rgb = C_IUH_BLUE
+
+    r_sv1 = p_sv.add_run()
+    r_sv1.text = "• Huỳnh Tấn Lộc (ID: 22686171)\n"
+    r_sv1.font.name = "Arial"
+    r_sv1.font.size = Pt(13.5)
+    r_sv1.font.bold = True
+    r_sv1.font.color.rgb = C_TEXT_DARK
+
+    r_sv2 = p_sv.add_run()
+    r_sv2.text = "• Trịnh Vĩ Thành (ID: 22689411)\n"
+    r_sv2.font.name = "Arial"
+    r_sv2.font.size = Pt(13.5)
+    r_sv2.font.bold = True
+    r_sv2.font.color.rgb = C_TEXT_DARK
+
+    r_cls = p_sv.add_run()
+    r_cls.text = "Class: DHCNTT18ATT (Cohort 2022 — 2026)"
+    r_cls.font.name = "Arial"
+    r_cls.font.size = Pt(11.5)
+    r_cls.font.color.rgb = C_TEXT_MUTED
 
     # =========================================================================
-    # HÀM TẠO CARD TRẮNG TỐI GIẢN (Clean White Card)
+    # HÀM TẠO CARD CHỨC NĂNG (Bo góc nhẹ, viền mảnh, đồng bộ font Arial)
     # =========================================================================
-    def add_card(x, y, w, h, title_text):
+    def add_func_card(x, y, w, h, title_text, badge_text=""):
         card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Cm(x), Cm(y), Cm(w), Cm(h))
         card.fill.solid()
         card.fill.fore_color.rgb = C_CARD_BG
         card.line.color.rgb = C_CARD_BORDER
         card.line.width = Pt(1.2)
 
-        # Tiêu đề Card: Chữ Navy đậm, điểm nhấn gạch ngang vàng mỏng
-        tb = slide.shapes.add_textbox(Cm(x + 0.8), Cm(y + 0.4), Cm(w - 1.6), Cm(1.6))
+        # Tiêu đề Card
+        tb = slide.shapes.add_textbox(Cm(x + 0.6), Cm(y + 0.35), Cm(w - 1.2), Cm(1.5))
         tf = tb.text_frame
         tf.word_wrap = True
         p = tf.paragraphs[0]
         r = p.add_run()
         r.text = title_text
         r.font.name = "Arial"
-        r.font.size = Pt(21)
+        r.font.size = Pt(17.5)
         r.font.bold = True
-        r.font.color.rgb = C_NAVY
+        r.font.color.rgb = C_NAVY_DEEP
 
-        # Đường gạch dưới tiêu đề màu vàng hổ phách nhã nhặn
-        bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Cm(x + 0.8), Cm(y + 1.8), Cm(4.5), Cm(0.08))
+        if badge_text:
+            r_b = p.add_run()
+            r_b.text = f"  [{badge_text}]"
+            r_b.font.name = "Arial"
+            r_b.font.size = Pt(12.5)
+            r_b.font.bold = True
+            r_b.font.color.rgb = C_IUH_BLUE
+
+        # Thanh phân cách xanh IUH
+        bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Cm(x + 0.6), Cm(y + 1.55), Cm(4.5), Cm(0.08))
         bar.fill.solid()
-        bar.fill.fore_color.rgb = C_GOLD
+        bar.fill.fore_color.rgb = C_IUH_BLUE
         bar.line.fill.background()
 
         return card
 
     # =========================================================================
-    # CỘT TRÁI (COL 1: X = 2.2cm, Width = 38.6cm)
+    # CỘT 1 (LEFT: X = 1.8cm, Width = 39.2cm, Height = 101.4cm, Y = 11.8cm -> 113.2cm)
     # =========================================================================
 
-    # 1. System Architecture
-    add_card(2.2, 16.0, 38.6, 19.5, "System Architecture")
+    # 1. System Architecture & Tech Stack (Y = 11.8cm -> 37.0cm, H = 25.2cm)
+    add_func_card(1.8, 11.8, 39.2, 25.2, "1. System Architecture & Tech Stack", "3-Tier Hybrid Architecture")
     arch_img = 'baocaokhoaluan/assets/diagrams/hinh_2_9_architecture_3tier.png'
     if os.path.exists(arch_img):
-        slide.shapes.add_picture(arch_img, Cm(3.0), Cm(18.2), width=Cm(37.0))
+        slide.shapes.add_picture(arch_img, Cm(2.4), Cm(13.7), width=Cm(38.0), height=Cm(16.8))
 
-    tb_sa = slide.shapes.add_textbox(Cm(3.0), Cm(32.0), Cm(37.0), Cm(3.2))
-    tf_sa = tb_sa.text_frame
-    tf_sa.word_wrap = True
-    p_sa = tf_sa.paragraphs[0]
-    r_sa = p_sa.add_run()
-    r_sa.text = "• Scalable 3-Tier Architecture: React 18 SPA (WebGL Three.js), Node.js v20 LTS API Gateway, and Polyglot Persistence (PostgreSQL 16 for ACID ticketing, MongoDB 7.0 for 360° metadata, and Redis Cache)."
-    r_sa.font.name = "Arial"
-    r_sa.font.size = Pt(13.8)
-    r_sa.font.color.rgb = C_TEXT_DARK
+    # Khối Công nghệ Sử dụng trong Dự án (Liệt kê đầy đủ 100% công nghệ)
+    tech_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Cm(2.4), Cm(30.8), Cm(38.0), Cm(5.6))
+    tech_box.fill.solid()
+    tech_box.fill.fore_color.rgb = C_TECH_BG
+    tech_box.line.color.rgb = C_CARD_BORDER
+    tech_box.line.width = Pt(1.0)
 
-    # 2. Objectives (3 concise bullet points)
-    add_card(2.2, 36.8, 38.6, 14.5, "Objectives")
-    tb_obj = slide.shapes.add_textbox(Cm(3.0), Cm(39.0), Cm(37.0), Cm(11.8))
-    tf_obj = tb_obj.text_frame
-    tf_obj.word_wrap = True
-    objectives = [
-        ("Comprehensive Heritage Digitization: ", "Digitize all 18 continuous exhibition galleries and 17 national antiquities of the Museum of History in Ho Chi Minh City into interactive 3D WebGL spaces."),
-        ("Multi-source Panorama Stitching: ", "Master an automated image processing pipeline generating 360° Equirectangular panoramas from 4 commodity inputs (Webcam, DSLR, Video sweep, Gyroscope)."),
-        ("Smart Navigation & Automated Ticketing: ", "Deploy Dijkstra's Min-Heap shortest-path routing (< 5ms response) and integrate seamless VietQR Napas 247 e-payment with instant mobile camera QR ticket verification.")
-    ]
-    for idx, (bld, txt) in enumerate(objectives):
-        p = tf_obj.paragraphs[0] if idx == 0 else tf_obj.add_paragraph()
-        p.space_after = Pt(6)
-        r_num = p.add_run()
-        r_num.text = f"{idx+1}. "
-        r_num.font.name = "Arial"
-        r_num.font.size = Pt(14.5)
-        r_num.font.bold = True
-        r_num.font.color.rgb = C_GOLD
-        
-        r_b = p.add_run()
-        r_b.text = bld
-        r_b.font.name = "Arial"
-        r_b.font.size = Pt(14.5)
-        r_b.font.bold = True
-        r_b.font.color.rgb = C_NAVY
+    tb_tech = slide.shapes.add_textbox(Cm(2.6), Cm(30.9), Cm(37.6), Cm(5.4))
+    tf_tech = tb_tech.text_frame
+    tf_tech.word_wrap = True
+    p_tech = tf_tech.paragraphs[0]
+    r_th1 = p_tech.add_run()
+    r_th1.text = "CORE PROJECT TECHNOLOGY STACK:\n"
+    r_th1.font.name = "Arial"
+    r_th1.font.size = Pt(11.5)
+    r_th1.font.bold = True
+    r_th1.font.color.rgb = C_IUH_BLUE
 
-        r_t = p.add_run()
-        r_t.text = txt
-        r_t.font.name = "Arial"
-        r_t.font.size = Pt(14)
-        r_t.font.color.rgb = C_TEXT_DARK
+    r_th2 = p_tech.add_run()
+    r_th2.text = (
+        "• Frontend: React 18, Three.js (WebGL 60 FPS), TypeScript, TailwindCSS, Lucide Icons, HTML5-QRCode.\n"
+        "• Backend & Gateway: Node.js v20, Express REST API, Nginx Reverse Proxy (SSL/TLS), Docker Compose.\n"
+        "• Polyglot Storage: PostgreSQL 16 (ACID Tickets & PayOS), MongoDB 7.0 (360° Tours & 3D Items), Redis 7.0.\n"
+        "• Async & AI: RabbitMQ, Python OpenCV (SIFT/RANSAC), COLMAP, TRELLIS AI, Google TTS Neural2, PayOS VietQR."
+    )
+    r_th2.font.name = "Arial"
+    r_th2.font.size = Pt(10.5)
+    r_th2.font.color.rgb = C_TEXT_DARK
 
-    # 3. 3D Virtual Tour Interface (User-uploaded real screenshots!)
-    add_card(2.2, 52.5, 38.6, 31.5, "3D Virtual Tour Interface")
-    # Anh chup giao dien tour thuc te nguoi dung gui
-    t360_img = 'poster/assets/tour360_interface.jpg'
-    if os.path.exists(t360_img):
-        slide.shapes.add_picture(t360_img, Cm(3.0), Cm(54.6), width=Cm(37.0))
+    # 2. Automated 360° Panorama Creation Workflow (Y = 37.7cm -> 74.7cm, H = 37.0cm)
+    add_func_card(1.8, 37.7, 39.2, 37.0, "2. 360° Space Creation & Tour Workflow", "360° Panorama Stitching Flow")
+    stitch_img = 'baocaokhoaluan/assets/diagrams/flow_01_stitching_process.png'
+    if os.path.exists(stitch_img):
+        slide.shapes.add_picture(stitch_img, Cm(2.4), Cm(39.6), width=Cm(38.0), height=Cm(15.2))
 
-    # Anh co vat 3D chieu sen nguoi dung gui
-    lotus_img = 'poster/assets/artifact_3d_lotus.jpg'
-    if os.path.exists(lotus_img):
-        slide.shapes.add_picture(lotus_img, Cm(12.0), Cm(69.2), width=Cm(19.0))
+    tour_ui_img = 'poster/assets/tour360_interface.jpg'
+    if os.path.exists(tour_ui_img):
+        slide.shapes.add_picture(tour_ui_img, Cm(2.4), Cm(55.2), width=Cm(38.0), height=Cm(14.8))
 
-    tb_vti = slide.shapes.add_textbox(Cm(3.0), Cm(80.5), Cm(37.0), Cm(3.2))
-    tf_vti = tb_vti.text_frame
-    tf_vti.word_wrap = True
-    p_vti = tf_vti.paragraphs[0]
-    r_vti = p_vti.add_run()
-    r_vti.text = "• Interactive 360° panorama environment rendered with WebGL Three.js at 60 FPS, supporting smooth spatial scene transitions, multi-language audio narration, and real-time 3D PBR artifact inspection."
-    r_vti.font.name = "Arial"
-    r_vti.font.size = Pt(13.8)
-    r_vti.font.color.rgb = C_TEXT_DARK
+    tb_c2 = slide.shapes.add_textbox(Cm(2.2), Cm(70.4), Cm(38.4), Cm(4.0))
+    tf_c2 = tb_c2.text_frame
+    tf_c2.word_wrap = True
+    p_c2 = tf_c2.paragraphs[0]
+    r_c2 = p_c2.add_run()
+    r_c2.text = "• Multi-source Processing (Video/Webcam/DSLR): Cylindrical Warping → DoG SIFT Feature Extraction → RANSAC Inlier Matching → Global Homography Optimization → Multiband Blending into 8K Equirectangular Panoramas."
+    r_c2.font.name = "Arial"
+    r_c2.font.size = Pt(11.8)
+    r_c2.font.color.rgb = C_TEXT_DARK
 
-    # 4. Workflow Process (Horizontal step-by-step diagram)
-    add_card(2.2, 85.2, 38.6, 23.5, "Workflow Process")
-    pano_img = 'baocaokhoaluan/assets/diagrams/hinh_4_3_panorama_4inputs.png'
-    if os.path.exists(pano_img):
-        slide.shapes.add_picture(pano_img, Cm(3.0), Cm(87.4), width=Cm(37.0))
+    # 3. Dual-Engine 3D Artifact Reconstruction Workflow (Y = 75.4cm -> 113.2cm, H = 37.8cm)
+    add_func_card(1.8, 75.4, 39.2, 37.8, "3. Dual-Engine 3D Artifact Reconstruction", "Dual-Engine 3D Pipeline")
+    d3_img = 'baocaokhoaluan/assets/diagrams/flow_04_dual_engine_3d_en.png'
+    if not os.path.exists(d3_img):
+        d3_img = 'baocaokhoaluan/assets/diagrams/flow_04_dual_engine_3d.png'
+    if os.path.exists(d3_img):
+        slide.shapes.add_picture(d3_img, Cm(2.4), Cm(77.3), width=Cm(38.0), height=Cm(12.2))
 
-    tb_wf = slide.shapes.add_textbox(Cm(3.0), Cm(101.2), Cm(37.0), Cm(7.0))
-    tf_wf = tb_wf.text_frame
-    tf_wf.word_wrap = True
-    p_wf = tf_wf.paragraphs[0]
-    r_wf = p_wf.add_run()
-    r_wf.text = "• Cylindrical Warping: Projects planar frames onto a cylindrical surface to eliminate perspective distortions.\n• SIFT Feature Matching & RANSAC: Extracts 128D invariant descriptors and robustly rejects geometric outliers.\n• Multiband Laplacian Blending: Decomposes images into frequency bands to smoothly erase seam boundaries."
-    r_wf.font.name = "Arial"
-    r_wf.font.size = Pt(13.5)
-    r_wf.font.color.rgb = C_TEXT_DARK
+    art_ui = 'baocaokhoaluan/assets/real_client_artifacts_section.png'
+    if not os.path.exists(art_ui):
+        art_ui = 'poster/assets/artifact_3d_lotus.jpg'
+    if os.path.exists(art_ui):
+        slide.shapes.add_picture(art_ui, Cm(2.4), Cm(89.8), width=Cm(38.0), height=Cm(17.8))
+
+    tb_c3 = slide.shapes.add_textbox(Cm(2.2), Cm(108.0), Cm(38.4), Cm(4.8))
+    tf_c3 = tb_c3.text_frame
+    tf_c3.word_wrap = True
+    p_c3 = tf_c3.paragraphs[0]
+    r_c3 = p_c3.add_run()
+    r_c3.text = "• Dual Engine System: Local CPU Engine (Multi-angle photos → SfM/COLMAP → Poisson Surface Reconstruction → MeshLab GLB) & Cloud AI Engine (Single image → Microsoft TRELLIS ZeroGPU → 3D PBR WebGL at 60 FPS)."
+    r_c3.font.name = "Arial"
+    r_c3.font.size = Pt(11.8)
+    r_c3.font.color.rgb = C_TEXT_DARK
 
     # =========================================================================
-    # CỘT PHẢI (COL 2: X = 43.3cm, Width = 38.6cm)
+    # CỘT 2 (RIGHT: X = 43.1cm, Width = 39.2cm, Height = 101.4cm, Y = 11.8cm -> 113.2cm)
     # =========================================================================
 
-    # 1. Abstract
-    add_card(43.3, 16.0, 38.6, 14.5, "Abstract")
-    tb_ab = slide.shapes.add_textbox(Cm(44.1), Cm(18.2), Cm(37.0), Cm(11.8))
-    tf_ab = tb_ab.text_frame
-    tf_ab.word_wrap = True
-    p_ab1 = tf_ab.paragraphs[0]
-    p_ab1.space_after = Pt(6)
-    r_ab1 = p_ab1.add_run()
-    r_ab1.text = "In response to Vietnam's National Digital Transformation Strategy (Decision 749/QĐ-TTg), this study presents an end-to-end, cost-effective digital heritage preservation system deployed at the Museum of History in Ho Chi Minh City."
-    r_ab1.font.name = "Arial"
-    r_ab1.font.size = Pt(14.5)
-    r_ab1.font.color.rgb = C_TEXT_DARK
-
-    p_ab2 = tf_ab.add_paragraph()
-    r_ab2 = p_ab2.add_run()
-    r_ab2.text = "The platform synthesizes computer vision algorithms, WebGL 3D graphics, graph theory pathfinding, conversational AI agents, and national banking payment gateways. By converting video sweeps from handheld smartphones into 8K Equirectangular panoramas, the solution eliminates dependence on costly professional 360° cameras, establishing an accessible digital ecosystem for both museum visitors and administrators."
-    r_ab2.font.name = "Arial"
-    r_ab2.font.size = Pt(14.5)
-    r_ab2.font.color.rgb = C_TEXT_DARK
-
-    # 2. Procedure (6 horizontal numbered steps)
-    add_card(43.3, 31.7, 38.6, 10.5, "Procedure")
-    steps_data = [
-        ("01", "Survey", "On-site 18-room\ntopology survey"),
-        ("02", "Collection", "Video sweeps &\nmulti-angle photos"),
-        ("03", "Processing", "Cylindrical warping\n& SIFT matching"),
-        ("04", "Reconstruction", "8K Panoramas &\n3D PBR models"),
-        ("05", "Integration", "Dijkstra routing &\nVietQR payment"),
-        ("06", "Publication", "Cloud VPS deploy\n& museum launch")
-    ]
-    sw = 5.8
-    sgap = 0.44
-    for idx, (num, title_s, desc_s) in enumerate(steps_data):
-        sx = 44.1 + idx * (sw + sgap)
-        sbox = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Cm(sx), Cm(33.8), Cm(sw), Cm(7.8))
-        sbox.fill.solid()
-        sbox.fill.fore_color.rgb = hex_to_rgb('F8FAFC')
-        sbox.line.color.rgb = C_GOLD if idx in [2, 3] else C_CARD_BORDER
-        sbox.line.width = Pt(1.5)
-
-        stb = slide.shapes.add_textbox(Cm(sx + 0.1), Cm(34.0), Cm(sw - 0.2), Cm(7.4))
-        stf = stb.text_frame
-        stf.word_wrap = True
-        
-        sp1 = stf.paragraphs[0]
-        sp1.alignment = PP_ALIGN.CENTER
-        sr1 = sp1.add_run()
-        sr1.text = num + "\n"
-        sr1.font.name = "Arial"
-        sr1.font.size = Pt(18)
-        sr1.font.bold = True
-        sr1.font.color.rgb = C_GOLD
-
-        sp2 = stf.add_paragraph()
-        sp2.alignment = PP_ALIGN.CENTER
-        sr2 = sp2.add_run()
-        sr2.text = title_s + "\n"
-        sr2.font.name = "Arial"
-        sr2.font.size = Pt(12)
-        sr2.font.bold = True
-        sr2.font.color.rgb = C_NAVY
-
-        sp3 = stf.add_paragraph()
-        sp3.alignment = PP_ALIGN.CENTER
-        sr3 = sp3.add_run()
-        sr3.text = desc_s
-        sr3.font.name = "Arial"
-        sr3.font.size = Pt(10)
-        sr3.font.color.rgb = C_TEXT_MUTED
-
-    # 3. Results (Performance benchmarks & real UI screenshots)
-    add_card(43.3, 43.4, 38.6, 40.5, "Results")
-    # Anh Dijkstra Routing
-    dijk_img = 'baocaokhoaluan/assets/diagrams/hinh_4_7_dijkstra_flow.png'
+    # 4. Floor Plan & Dijkstra Shortest Path Navigation (Y = 11.8cm -> 33.8cm, H = 22.0cm)
+    add_func_card(43.1, 11.8, 39.2, 22.0, "4. Floor Plan & Dijkstra Navigation", "Floor Plan & Pathfinding Flow")
+    dijk_img = 'baocaokhoaluan/assets/diagrams/flow_02_floorplan_dijkstra.png'
     if os.path.exists(dijk_img):
-        slide.shapes.add_picture(dijk_img, Cm(44.1), Cm(45.5), width=Cm(18.0))
+        slide.shapes.add_picture(dijk_img, Cm(43.7), Cm(13.7), width=Cm(38.0), height=Cm(15.2))
 
-    # Anh Homepage nguoi dung gui
-    hero_img = 'poster/assets/hero_homepage.jpg'
-    if os.path.exists(hero_img):
-        slide.shapes.add_picture(hero_img, Cm(63.1), Cm(45.5), width=Cm(18.0))
+    tb_c4 = slide.shapes.add_textbox(Cm(43.5), Cm(29.2), Cm(38.4), Cm(4.2))
+    tf_c4 = tb_c4.text_frame
+    tf_c4.word_wrap = True
+    p_c4 = tf_c4.paragraphs[0]
+    r_c4 = p_c4.add_run()
+    r_c4.text = "• Graph Theory Navigation: 18 interconnected exhibition halls & 34 portal transitions modeled as an adjacency graph. Min-Heap Dijkstra algorithm computes optimal shortest path in < 5ms with glowing 3D navigational trails."
+    r_c4.font.name = "Arial"
+    r_c4.font.size = Pt(11.8)
+    r_c4.font.color.rgb = C_TEXT_DARK
 
-    # 3 Metrics blocks nhã nhặn, thanh lịch
+    # 5. Multilingual Translation & AI Voice TTS Pipeline (Y = 34.4cm -> 55.9cm, H = 21.5cm)
+    add_func_card(43.1, 34.4, 39.2, 21.5, "5. Multilingual & AI Voice Guide Flow", "Translation & Audio Pipeline")
+    voice_img = 'baocaokhoaluan/assets/diagrams/flow_03_languages_voice_ai.png'
+    if os.path.exists(voice_img):
+        slide.shapes.add_picture(voice_img, Cm(43.7), Cm(36.3), width=Cm(38.0), height=Cm(15.0))
+
+    tb_c5 = slide.shapes.add_textbox(Cm(43.5), Cm(51.6), Cm(38.4), Cm(4.0))
+    tf_c5 = tb_c5.text_frame
+    tf_c5.word_wrap = True
+    p_c5 = tf_c5.paragraphs[0]
+    r_c5 = p_c5.add_run()
+    r_c5.text = "• Automated AI Voice System: Dynamic multi-language translation across 7 international languages (Google Translate API) and neural speech synthesis (Google Cloud TTS Neural2), cached via Cloudinary CDN."
+    r_c5.font.name = "Arial"
+    r_c5.font.size = Pt(11.8)
+    r_c5.font.color.rgb = C_TEXT_DARK
+
+    # 6. VietQR PayOS Ticketing & Mobile QR Check-in (Y = 56.5cm -> 78.5cm, H = 22.0cm)
+    add_func_card(43.1, 56.5, 39.2, 22.0, "6. VietQR Payment & Mobile Check-in", "PayOS VietQR & QR Check-in Flow")
+    ticket_img = 'baocaokhoaluan/assets/diagrams/flow_05_ticketing_vietqr_qr.png'
+    if os.path.exists(ticket_img):
+        slide.shapes.add_picture(ticket_img, Cm(43.7), Cm(58.4), width=Cm(38.0), height=Cm(15.2))
+
+    tb_c6 = slide.shapes.add_textbox(Cm(43.5), Cm(74.0), Cm(38.4), Cm(4.2))
+    tf_c6 = tb_c6.text_frame
+    tf_c6.word_wrap = True
+    p_c6 = tf_c6.paragraphs[0]
+    r_c6 = p_c6.add_run()
+    r_c6.text = "• E-Commerce Ticketing & Fraud Prevention: Automated VietQR Napas 247 dynamic payment via PayOS with real-time HMAC-SHA256 webhook confirmation (< 1s). Real-time camera check-in validation in < 100ms."
+    r_c6.font.name = "Arial"
+    r_c6.font.size = Pt(11.8)
+    r_c6.font.color.rgb = C_TEXT_DARK
+
+    # 7. Experimental Evaluation & Google Lighthouse Audit (Y = 79.2cm -> 113.2cm, H = 34.0cm)
+    add_func_card(43.1, 79.2, 39.2, 34.0, "7. Experimental Evaluation & Web Vitals", "SSRC Benchmarks & Performance")
+
+    # 4 Khối KPI đo kiểm
     metrics_data = [
-        ("295 req/s", "Peak Throughput (Apache JMeter)"),
-        ("0.45%", "Error Rate at 1000 Users"),
-        ("1.42s (LCP)", "Google Lighthouse: 94/100")
+        ("295 req/s", "Peak Throughput\n(1000 Users)"),
+        ("0.45%", "Stress Error Rate\n(Extreme Load)"),
+        ("1.42s", "Lighthouse LCP\n(Score: 94/100)"),
+        ("< 5ms", "Dijkstra Query\n(18 Halls Graph)")
     ]
-    mw = 11.9
+    kpi_w = 9.1
+    kpi_gap = 0.53
     for idx, (val, desc) in enumerate(metrics_data):
-        mx = 44.1 + idx * (mw + 0.65)
-        mbox = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Cm(mx), Cm(57.2), Cm(mw), Cm(4.0))
-        mbox.fill.solid()
-        mbox.fill.fore_color.rgb = hex_to_rgb('F8FAFC')
-        mbox.line.color.rgb = C_CARD_BORDER
-        mbox.line.width = Pt(1.2)
+        kx = 43.7 + idx * (kpi_w + kpi_gap)
+        kbox = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Cm(kx), Cm(81.1), Cm(kpi_w), Cm(4.0))
+        kbox.fill.solid()
+        kbox.fill.fore_color.rgb = C_SUBTLE_BG
+        kbox.line.color.rgb = C_CARD_BORDER
+        kbox.line.width = Pt(1.0)
 
-        mtb = slide.shapes.add_textbox(Cm(mx + 0.2), Cm(57.4), Cm(mw - 0.4), Cm(3.6))
-        mtf = mtb.text_frame
-        mtf.word_wrap = True
+        ktb = slide.shapes.add_textbox(Cm(kx + 0.1), Cm(81.2), Cm(kpi_w - 0.2), Cm(3.8))
+        ktf = ktb.text_frame
+        ktf.word_wrap = True
         
-        mp1 = mtf.paragraphs[0]
-        mp1.alignment = PP_ALIGN.CENTER
-        mr1 = mp1.add_run()
-        mr1.text = val + "\n"
-        mr1.font.name = "Arial"
-        mr1.font.size = Pt(18)
-        mr1.font.bold = True
-        mr1.font.color.rgb = C_GOLD
+        kp1 = ktf.paragraphs[0]
+        kp1.alignment = PP_ALIGN.CENTER
+        kr1 = kp1.add_run()
+        kr1.text = val + "\n"
+        kr1.font.name = "Arial"
+        kr1.font.size = Pt(16.0)
+        kr1.font.bold = True
+        kr1.font.color.rgb = C_IUH_BLUE
 
-        mp2 = mtf.add_paragraph()
-        mp2.alignment = PP_ALIGN.CENTER
-        mr2 = mp2.add_run()
-        mr2.text = desc
-        mr2.font.name = "Arial"
-        mr2.font.size = Pt(11)
-        mr2.font.color.rgb = C_TEXT_DARK
+        kp2 = ktf.add_paragraph()
+        kp2.alignment = PP_ALIGN.CENTER
+        kr2 = kp2.add_run()
+        kr2.text = desc
+        kr2.font.name = "Arial"
+        kr2.font.size = Pt(10.0)
+        kr2.font.color.rgb = C_NAVY_DEEP
 
-    # Giao dien thanh toan VietQR Napas
-    qr_img = 'baocaokhoaluan/assets/real_client_booking_vietqr.png'
-    if os.path.exists(qr_img):
-        slide.shapes.add_picture(qr_img, Cm(44.1), Cm(62.2), width=Cm(37.0))
+    # Hình 4.40: Bảng điểm tròn Google Lighthouse Audit ("2 cái bảng gì tròn đó")
+    lh_img = 'baocaokhoaluan/assets/diagrams/hinh_4_40_lighthouse.png'
+    if not os.path.exists(lh_img):
+        lh_img = 'baocaokhoaluan/assets/hinh_4_40_lighthouse.png'
+    if os.path.exists(lh_img):
+        slide.shapes.add_picture(lh_img, Cm(43.7), Cm(85.6), width=Cm(38.0), height=Cm(12.0))
 
-    tb_rt = slide.shapes.add_textbox(Cm(44.1), Cm(75.5), Cm(37.0), Cm(7.8))
-    tf_rt = tb_rt.text_frame
-    tf_rt.word_wrap = True
-    p_rt = tf_rt.paragraphs[0]
-    r_rt = p_rt.add_run()
-    r_rt.text = "• Dijkstra Navigation: Resolves shortest path across 18 galleries and 34 hallways in < 5ms with visual glowing trails.\n• Automated VietQR Payment: Dynamic QR issuance and instant payment verification via HMAC-SHA256 Webhook in < 1s.\n• Real-time Mobile QR Check-in: Sub-100ms camera validation preventing ticket duplication and fraud."
-    r_rt.font.name = "Arial"
-    r_rt.font.size = Pt(13.8)
-    r_rt.font.color.rgb = C_TEXT_DARK
+    # 2 Biểu đồ đo kiểm Apache JMeter Throughput & Error Rate
+    chart_tp = 'baocaokhoaluan/assets/diagrams/hinh_4_38_throughput.png'
+    chart_err = 'baocaokhoaluan/assets/diagrams/hinh_4_39_error_rate.png'
+    if os.path.exists(chart_tp):
+        slide.shapes.add_picture(chart_tp, Cm(43.7), Cm(98.2), width=Cm(18.7), height=Cm(9.8))
+    if os.path.exists(chart_err):
+        slide.shapes.add_picture(chart_err, Cm(62.8), Cm(98.2), width=Cm(18.7), height=Cm(9.8))
 
-    # 4. Conclusion (4 numbered takeaway points)
-    add_card(43.3, 85.1, 38.6, 23.6, "Conclusion")
-    tb_ccl = slide.shapes.add_textbox(Cm(44.1), Cm(87.4), Cm(37.0), Cm(20.5))
-    tf_ccl = tb_ccl.text_frame
-    tf_ccl.word_wrap = True
-    conclusions_data = [
-        ("End-to-End Heritage Ecosystem: ", "Successfully established a fully functional 360° virtual museum platform that unifies computer vision, 3D graphics, and cultural e-commerce."),
-        ("High Reliability & Performance: ", "Guaranteed 60 FPS WebGL rendering and sustained 1000 concurrent virtual visitors with sub-120ms response time on production Cloud VPS."),
-        ("Turnkey Practical Readiness: ", "Ready for immediate transfer and deployment at the Museum of History in Ho Chi Minh City, extensible to museums nationwide."),
-        ("Future Roadmap: ", "Integrate real-time 3D Gaussian Splatting (3DGS) on web browsers and federate into a National Digital Heritage Museum Alliance.")
-    ]
-    for idx, (bld, txt) in enumerate(conclusions_data):
-        p = tf_ccl.paragraphs[0] if idx == 0 else tf_ccl.add_paragraph()
-        p.space_after = Pt(6)
-        r_num = p.add_run()
-        r_num.text = f"{idx+1}. "
-        r_num.font.name = "Arial"
-        r_num.font.size = Pt(14.5)
-        r_num.font.bold = True
-        r_num.font.color.rgb = C_GOLD
-
-        r_b = p.add_run()
-        r_b.text = bld
-        r_b.font.name = "Arial"
-        r_b.font.size = Pt(14.5)
-        r_b.font.bold = True
-        r_b.font.color.rgb = C_NAVY
-
-        r_t = p.add_run()
-        r_t.text = txt
-        r_t.font.name = "Arial"
-        r_t.font.size = Pt(14)
-        r_t.font.color.rgb = C_TEXT_DARK
+    tb_c7 = slide.shapes.add_textbox(Cm(43.5), Cm(108.4), Cm(38.4), Cm(4.4))
+    tf_c7 = tb_c7.text_frame
+    tf_c7.word_wrap = True
+    p_c7 = tf_c7.paragraphs[0]
+    r_c7 = p_c7.add_run()
+    r_c7.text = "• Field Stress Testing & Audit: Verified under 1000 concurrent users via Apache JMeter and Google Lighthouse audit. Delivers 99.55% availability, sub-2s mobile response over 4G cellular networks, and 60 FPS WebGL rendering."
+    r_c7.font.name = "Arial"
+    r_c7.font.size = Pt(11.8)
+    r_c7.font.color.rgb = C_TEXT_DARK
 
     # =========================================================================
-    # FOOTER BOTTOM BAR (Solid Dark Navy Blue Bar)
+    # 3. FOOTER BOTTOM BAR (Y = 114.2cm, Height = 3.4cm, Width = 80.5cm)
     # =========================================================================
-    ftr_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Cm(2.2), Cm(109.8), Cm(79.7), Cm(7.5))
+    ftr_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Cm(1.8), Cm(114.2), Cm(80.5), Cm(3.4))
     ftr_box.fill.solid()
     ftr_box.fill.fore_color.rgb = C_FOOTER_BG
-    ftr_box.line.color.rgb = C_GOLD
+    ftr_box.line.color.rgb = C_IUH_BLUE
     ftr_box.line.width = Pt(1.5)
 
-    # Thông tin liên hệ Sinh viên 1
-    tb_f1 = slide.shapes.add_textbox(Cm(3.8), Cm(110.2), Cm(25.0), Cm(6.8))
-    tf_f1 = tb_f1.text_frame
-    tf_f1.word_wrap = True
-    p_f1 = tf_f1.paragraphs[0]
-    r_f1 = p_f1.add_run()
-    r_f1.text = "Huỳnh Tấn Lộc (Lead Architect)\n"
-    r_f1.font.name = "Arial"
-    r_f1.font.size = Pt(16.5)
-    r_f1.font.bold = True
-    r_f1.font.color.rgb = C_GOLD
-    r_f1_sub = p_f1.add_run()
-    r_f1_sub.text = "Phone: (+84) 865 860 854\nEmail: huynhloc.dev@gmail.com"
-    r_f1_sub.font.name = "Arial"
-    r_f1_sub.font.size = Pt(14)
-    r_f1_sub.font.color.rgb = hex_to_rgb('E2E8F0')
+    tb_ftr = slide.shapes.add_textbox(Cm(2.6), Cm(114.4), Cm(79.0), Cm(3.0))
+    tf_f = tb_ftr.text_frame
+    tf_f.word_wrap = True
+    p_f = tf_f.paragraphs[0]
+    p_f.alignment = PP_ALIGN.CENTER
+    
+    rf1 = p_f.add_run()
+    rf1.text = "GRADUATION THESIS PROJECT — FACULTY OF INFORMATION TECHNOLOGY — INDUSTRIAL UNIVERSITY OF HO CHI MINH CITY (IUH)\n"
+    rf1.font.name = "Arial"
+    rf1.font.size = Pt(12.5)
+    rf1.font.bold = True
+    rf1.font.color.rgb = C_WHITE
 
-    # Thông tin liên hệ Sinh viên 2
-    tb_f2 = slide.shapes.add_textbox(Cm(30.0), Cm(110.2), Cm(25.0), Cm(6.8))
-    tf_f2 = tb_f2.text_frame
-    tf_f2.word_wrap = True
-    p_f2 = tf_f2.paragraphs[0]
-    r_f2 = p_f2.add_run()
-    r_f2.text = "Trịnh Vĩ Thành (Frontend / Researcher)\n"
-    r_f2.font.name = "Arial"
-    r_f2.font.size = Pt(16.5)
-    r_f2.font.bold = True
-    r_f2.font.color.rgb = C_GOLD
-    r_f2_sub = p_f2.add_run()
-    r_f2_sub.text = "Phone: (+84) 389 002 845\nEmail: trinhvithanh@student.iuh.edu.vn"
-    r_f2_sub.font.name = "Arial"
-    r_f2_sub.font.size = Pt(14)
-    r_f2_sub.font.color.rgb = hex_to_rgb('E2E8F0')
-
-    # Logo IUH góc phải chân trang
-    if os.path.exists(logo_path):
-        slide.shapes.add_picture(logo_path, Cm(68.5), Cm(110.6), width=Cm(11.5), height=Cm(4.12))
+    rf2 = p_f.add_run()
+    rf2.text = "Lead Architect: Huynh Tan Loc (0865 860 854) — Frontend Engineer: Trinh Vi Thanh (0389 002 845) | Email: huynhloc.dev@gmail.com | Field Site: Ho Chi Minh City Museum of History"
+    rf2.font.name = "Arial"
+    rf2.font.size = Pt(11.0)
+    rf2.font.color.rgb = hex_to_rgb('CBD5E1')
 
     out_file = 'poster/POSTER_KLTN_BaoTang360_IUH.pptx'
     prs.save(out_file)
-    print(f"CLEAN MINIMALIST POSTER SAVED TO: {out_file}")
+    print(f"PERFECT SCIENTIFIC POSTER SAVED SUCCESSFULLY TO: {out_file}")
 
 if __name__ == '__main__':
-    create_clean_poster()
+    create_perfect_poster()

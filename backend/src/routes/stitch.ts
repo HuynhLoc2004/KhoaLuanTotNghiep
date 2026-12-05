@@ -12,6 +12,7 @@ import { RoomModel } from '../models/Room.js';
 import { FloorPlanMapModel } from '../models/FloorPlanMap.js';
 import { broadcastRealtimeEvent } from '../services/realtimeSync.js';
 import { pgPool } from '../db/postgres.js';
+import { logBenchmark } from '../utils/benchmarkLogger.js';
 import {
   createStreamSession,
   getStreamSession,
@@ -325,6 +326,19 @@ async function finalizePanoramaAndRespond(
   let panoDoc: any = null;
   try {
     const stats = fs.existsSync(outputPath) ? fs.statSync(outputPath) : null;
+    const elapsedMs = (req as any)._stitchStartMs ? Date.now() - (req as any)._stitchStartMs : 0;
+    const sourceMethod = req.body?.sourceMethod ? String(req.body.sourceMethod) : (engineName || 'Image/Webcam Stitch');
+    void logBenchmark({
+      module: 'STITCHING',
+      action: 'BENCHMARK_360_STITCH',
+      label: `Tạo không gian 360° (${outFilename})`,
+      engineOrMethod: sourceMethod,
+      durationMs: elapsedMs,
+      resolutionOrMesh: `${width} × ${height} px`,
+      sizeBytes: stats ? stats.size : 0,
+      inputCount: imagePathsCount,
+      extra: { engineName, jobId },
+    });
     panoDoc = await PanoramaModel.findOneAndUpdate(
       { filename: outFilename },
       {
@@ -675,6 +689,7 @@ stitchRouter.post('/verify-pair', async (req: Request, res: Response) => {
  * 100% không nếp gấp, không méo mó, ảnh sắc nét nguyên bản, đúng 1 Card duy nhất trong thư viện.
  */
 stitchRouter.post('/', uploadMiddleware, async (req: Request, res: Response) => {
+  (req as any)._stitchStartMs = Date.now();
   const files = (req.files as Express.Multer.File[]) || [];
   let imagePaths: string[] = files.map((f) => f.path);
 
@@ -854,6 +869,7 @@ stitchRouter.post('/', uploadMiddleware, async (req: Request, res: Response) => 
  * Nhận file video 360 quay vòng quanh từ điện thoại/máy tính -> Python OpenCV đọc và tự động cắt 18 khung hình sắc nét nhất ngay trên VPS (hoàn tất trong 3-5s) -> Ghép thành không gian 360° Equirectangular 2:1.
  */
 stitchRouter.post('/video', uploadVideoMiddleware, async (req: Request, res: Response) => {
+  const videoStartMs = Date.now();
   if (!req.file) {
     return res.status(400).json({
       success: false,
@@ -1047,6 +1063,18 @@ stitchRouter.post('/video', uploadVideoMiddleware, async (req: Request, res: Res
         }
 
         console.log(`[Stitch Video API] Phương án A hoàn tất! URL: ${finalPanoramaUrl}`);
+        const videoStats = fs.existsSync(outputPath) ? fs.statSync(outputPath) : null;
+        void logBenchmark({
+          module: 'STITCHING',
+          action: 'BENCHMARK_360_VIDEO',
+          label: `Tạo không gian 360° từ Video (${outFilename})`,
+          engineOrMethod: 'Video Upload (OpenCV Keyframe Stitcher)',
+          durationMs: result.processingTimeSec ? Math.round(result.processingTimeSec * 1000) : Date.now() - videoStartMs,
+          resolutionOrMesh: `${result.width || 4096} × ${result.height || 2048} px`,
+          sizeBytes: videoStats ? videoStats.size : 0,
+          inputCount: result.keyframesExtracted || 18,
+          extra: { videoDurationSec: result.videoDurationSec, jobId },
+        });
         const videoResponsePayload = {
           id: panoDoc?.id || `pano-${Date.now()}`,
           panoramaUrl: finalPanoramaUrl,

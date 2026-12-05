@@ -630,6 +630,39 @@ def classify_artifact_archetype(artifact_name, crop_rgb, crop_mask):
     return "ORGANIC_VOLUMETRIC"
 
 
+def compute_radial_axial_field(scaled_mask, target_Rz, depth_scale=1.0):
+    """
+    Tính trường độ sâu bán trục Z(y, x) cho cổ vật hữu cơ / bình gốm tròn xoay:
+    kết hợp bán kính mặt cắt ngang theo từng hàng (cylindrical/ellipsoidal chord)
+    và khoảng cách Euclid 2D để mép biên khép kín mịn màng.
+    """
+    fg = (scaled_mask > 50).astype(np.uint8)
+    h, w = fg.shape
+    z_chord = np.zeros((h, w), dtype=np.float32)
+
+    for y in range(h):
+        xs = np.where(fg[y] > 0)[0]
+        if len(xs) < 2:
+            continue
+        x_min, x_max = float(xs[0]), float(xs[-1])
+        r_row = max(1.0, (x_max - x_min) / 2.0)
+        x_mid = (x_min + x_max) / 2.0
+        dx = np.abs(np.arange(w, dtype=np.float32) - x_mid)
+        inside = np.maximum(0.0, 1.0 - (dx / r_row) ** 2)
+        z_chord[y] = np.sqrt(inside) * r_row
+
+    dist_2d = cv2.distanceTransform(fg * 255, cv2.DIST_L2, 5).astype(np.float32)
+    if dist_2d.max() > 0:
+        dist_2d = dist_2d * (target_Rz / dist_2d.max())
+
+    # Hòa trộn 65% mặt cắt tròn xoay + 35% khoảng cách nội vùng để giữ khối tròn tự nhiên
+    z_map = 0.65 * z_chord + 0.35 * dist_2d
+    z_map *= float(depth_scale)
+    if z_map.max() > 0:
+        z_map = np.clip(z_map, 0.0, target_Rz * 1.15)
+    return z_map * fg.astype(np.float32)
+
+
 def build_faithful_3d_mesh(img_rgb, mask, back_img_rgb=None, depth_scale=1.0, resolution=130, artifact_name=""):
     """
     Dựng khối 3D thực tế theo đúng hình dáng nguyên bản của hiện vật:

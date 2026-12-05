@@ -35,7 +35,15 @@ import { useToast } from '../../components/Toast';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Pagination } from '../../components/Pagination';
 import { InteractiveFloorPlanMap } from '../../components/client/InteractiveFloorPlanMap';
-import { FloorPlanMap } from '../../types';
+import { FloorPlanMap, TicketTimeSlotItem, TicketTypeItem } from '../../types';
+import {
+  getSlotRealtimeStatus,
+  isMuseumOpenNow,
+  formatDateTimeVN,
+  WEEKDAY_OPTIONS,
+  DEFAULT_OPEN_DAYS_OF_WEEK,
+  formatOpenDaysLabel
+} from '../../utils/museumHours';
 import { AdminFloorPlanMappingPage } from './AdminFloorPlanMappingPage';
 
 export const AdminGuideCMSPage: React.FC = () => {
@@ -46,6 +54,28 @@ export const AdminGuideCMSPage: React.FC = () => {
   // 6 phân mục quản lý cho Trang Cẩm nang & Sơ đồ
   const [guideSubTab, setGuideSubTab] = useState<'info' | 'floorplan' | 'mapping' | 'hours' | 'transit' | 'rules'>('info');
   const [isSaving, setIsSaving] = useState(false);
+
+  // Dữ liệu Khung giờ & Bảng giá vé đồng bộ từ Quản lý Vé Tham Quan
+  const [ticketTypes, setTicketTypes] = useState<TicketTypeItem[]>([]);
+  const [timeSlots, setTimeSlots] = useState<TicketTimeSlotItem[]>([]);
+  const [loadingTicketCatalog, setLoadingTicketCatalog] = useState(false);
+  const [savingCatalogItemId, setSavingCatalogItemId] = useState<string | null>(null);
+  const [systemNow, setSystemNow] = useState<Date>(() => new Date());
+  const [newHolidayDate, setNewHolidayDate] = useState<string>('');
+  const [newHolidayReason, setNewHolidayReason] = useState<string>('');
+
+  // Cập nhật đồng hồ hệ thống theo thời gian thực mỗi 15 giây & lắng nghe SSE đồng bộ vé/khung giờ
+  useEffect(() => {
+    const timer = window.setInterval(() => setSystemNow(new Date()), 15000);
+    const handleCatalogUpdated = () => {
+      loadTicketCatalog();
+    };
+    window.addEventListener('museum:ticket_catalog_updated', handleCatalogUpdated);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('museum:ticket_catalog_updated', handleCatalogUpdated);
+    };
+  }, []);
 
   // Modal Xác nhận
   const [confirmModalConfig, setConfirmModalConfig] = useState<{
@@ -102,6 +132,8 @@ export const AdminGuideCMSPage: React.FC = () => {
 
     // Phân mục 3: Giờ mở cửa & Bảng giá vé
     guideOpeningDays: branding.guideOpeningDays || 'Thứ Ba – Chủ Nhật',
+    guideOpenDaysOfWeek: branding.guideOpenDaysOfWeek ?? DEFAULT_OPEN_DAYS_OF_WEEK,
+    guideClosedDates: branding.guideClosedDates ?? [],
     guideMorningHours: branding.guideMorningHours || '08:00 – 11:30',
     guideAfternoonHours: branding.guideAfternoonHours || '13:30 – 17:00',
     guideClosedNote: branding.guideClosedNote || 'Thứ Hai: Đóng cửa định kỳ để bảo quản hiện vật và vệ sinh chuyên sâu',
@@ -151,6 +183,8 @@ export const AdminGuideCMSPage: React.FC = () => {
       guideMapDesc: branding.guideMapDesc || prev.guideMapDesc,
       guideMapUrl: branding.guideMapUrl || prev.guideMapUrl || '',
       guideOpeningDays: branding.guideOpeningDays || prev.guideOpeningDays,
+      guideOpenDaysOfWeek: branding.guideOpenDaysOfWeek ?? prev.guideOpenDaysOfWeek,
+      guideClosedDates: branding.guideClosedDates ?? prev.guideClosedDates,
       guideMorningHours: branding.guideMorningHours || prev.guideMorningHours,
       guideAfternoonHours: branding.guideAfternoonHours || prev.guideAfternoonHours,
       guideClosedNote: branding.guideClosedNote || prev.guideClosedNote,
@@ -233,10 +267,25 @@ export const AdminGuideCMSPage: React.FC = () => {
     loadFloorPlansRepo(1, repoLimit);
   }, []);
 
-  // Tải lại kho khi người dùng chuyển sang tab floorplan
+  const loadTicketCatalog = async () => {
+    try {
+      setLoadingTicketCatalog(true);
+      const data = await api.getTicketCatalog();
+      setTicketTypes(data.ticketTypes || []);
+      setTimeSlots(data.timeSlots || []);
+    } catch (err) {
+      console.warn('[AdminGuideCMSPage] Không tải được danh mục vé:', err);
+    } finally {
+      setLoadingTicketCatalog(false);
+    }
+  };
+
+  // Tải lại kho khi người dùng chuyển sang tab floorplan, hoặc tải danh mục vé khi chuyển sang tab hours
   useEffect(() => {
     if (guideSubTab === 'floorplan') {
       loadFloorPlansRepo(repoPage, repoLimit);
+    } else if (guideSubTab === 'hours') {
+      loadTicketCatalog();
     }
   }, [guideSubTab]);
 
@@ -340,12 +389,62 @@ export const AdminGuideCMSPage: React.FC = () => {
     try {
       setIsSaving(true);
       await updateBranding(form);
+      if (guideSubTab === 'hours' || !sectionName) {
+        await Promise.all([
+          ...timeSlots.map((slot) =>
+            api.updateAdminTicketSlot(slot.id, {
+              slotName: slot.slotName,
+              openTime: slot.openTime || slot.startTime || '',
+              closeTime: slot.closeTime || slot.endTime || ''
+            })
+          ),
+          ...ticketTypes.map((tt) =>
+            api.updateAdminTicketType(tt.id, {
+              name: tt.name,
+              price: Math.max(0, Number(tt.price) || 0),
+              description: tt.description || ''
+            })
+          )
+        ]);
+      }
       const title = sectionName ? `Đã lưu thành công: ${sectionName}` : 'Đã lưu toàn bộ nội dung Trang Cẩm nang & Sơ đồ';
       showToast(title, 'success');
     } catch (err: any) {
       showToast(err?.message || 'Có lỗi xảy ra khi lưu dữ liệu', 'error');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleSaveSingleTicketType = async (tt: TicketTypeItem) => {
+    try {
+      setSavingCatalogItemId(tt.id);
+      await api.updateAdminTicketType(tt.id, {
+        name: tt.name,
+        price: Math.max(0, Number(tt.price) || 0),
+        description: tt.description || ''
+      });
+      showToast(`Đã cập nhật giá vé "${tt.name}"`, 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'Lỗi khi cập nhật loại vé', 'error');
+    } finally {
+      setSavingCatalogItemId(null);
+    }
+  };
+
+  const handleSaveSingleTimeSlot = async (slot: TicketTimeSlotItem) => {
+    try {
+      setSavingCatalogItemId(slot.id);
+      await api.updateAdminTicketSlot(slot.id, {
+        slotName: slot.slotName,
+        openTime: slot.openTime || slot.startTime || '',
+        closeTime: slot.closeTime || slot.endTime || ''
+      });
+      showToast(`Đã cập nhật khung giờ "${slot.slotName}"`, 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'Lỗi khi cập nhật khung giờ', 'error');
+    } finally {
+      setSavingCatalogItemId(null);
     }
   };
 
@@ -1047,20 +1146,68 @@ export const AdminGuideCMSPage: React.FC = () => {
           <AdminFloorPlanMappingPage onBackToGuide={() => setGuideSubTab('floorplan')} />
         )}
 
-        {/* PHÂN MỤC 4: GIỜ MỞ CỬA & BIỂU PHÍ VÉ */}
+        {/* PHÂN MỤC 4: GIỜ MỞ CỬA & BIỂU PHÍ VÉ (ĐỒNG BỘ VỚI QUẢN LÝ VÉ THAM QUAN) */}
         {guideSubTab === 'hours' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div style={{ borderLeft: '3px solid var(--primary)', paddingLeft: 10 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--heading-color)' }}>
-                Thời gian hoạt động đón khách
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ borderLeft: '3px solid var(--primary)', paddingLeft: 10 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--heading-color)' }}>
+                  Thời gian hoạt động đón khách
+                </div>
               </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={loadTicketCatalog}
+                disabled={loadingTicketCatalog}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <RefreshCw size={13} />
+                {loadingTicketCatalog ? 'Đang tải...' : 'Đồng bộ lại dữ liệu vé'}
+              </button>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-main)', marginBottom: 6 }}>
-                  Ngày đón khách trong tuần
+                  Chọn các ngày mở cửa trong tuần
                 </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                  {WEEKDAY_OPTIONS.map((opt) => {
+                    const activeDays = form.guideOpenDaysOfWeek || DEFAULT_OPEN_DAYS_OF_WEEK;
+                    const isOpenDay = activeDays.includes(opt.day);
+                    return (
+                      <button
+                        key={opt.day}
+                        type="button"
+                        onClick={() => {
+                          const next = isOpenDay
+                            ? activeDays.filter((d) => d !== opt.day)
+                            : [...activeDays, opt.day];
+                          setForm((prev) => ({
+                            ...prev,
+                            guideOpenDaysOfWeek: next,
+                            guideOpeningDays: formatOpenDaysLabel(next)
+                          }));
+                        }}
+                        style={{
+                          padding: '6px 11px',
+                          borderRadius: 6,
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          border: isOpenDay ? '1px solid rgba(76, 175, 80, 0.45)' : '1px solid var(--border-color)',
+                          background: isOpenDay ? 'rgba(76, 175, 80, 0.14)' : 'var(--bg-card)',
+                          color: isOpenDay ? '#4CAF50' : 'var(--text-muted)',
+                          transition: 'all 0.15s ease'
+                        }}
+                        title={isOpenDay ? `${opt.full}: Đang mở cửa (bấm để đặt ngày nghỉ)` : `${opt.full}: Ngày nghỉ (bấm để mở cửa)`}
+                      >
+                        {opt.short}
+                      </button>
+                    );
+                  })}
+                </div>
                 <input
                   type="text"
                   value={form.guideOpeningDays || ''}
@@ -1071,32 +1218,6 @@ export const AdminGuideCMSPage: React.FC = () => {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-main)', marginBottom: 6 }}>
-                  Khung giờ ca sáng
-                </label>
-                <input
-                  type="text"
-                  value={form.guideMorningHours || ''}
-                  onChange={(e) => handleChange('guideMorningHours', e.target.value)}
-                  placeholder="08:00 – 11:30"
-                  style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 8, color: 'var(--text-main)', fontSize: 13 }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-main)', marginBottom: 6 }}>
-                  Khung giờ ca chiều
-                </label>
-                <input
-                  type="text"
-                  value={form.guideAfternoonHours || ''}
-                  onChange={(e) => handleChange('guideAfternoonHours', e.target.value)}
-                  placeholder="13:30 – 17:00"
-                  style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 8, color: 'var(--text-main)', fontSize: 13 }}
-                />
-              </div>
-
-              <div style={{ gridColumn: '1 / -1' }}>
                 <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-main)', marginBottom: 6 }}>
                   Lưu ý ngày nghỉ định kỳ & Giờ ngưng nhận vé
                 </label>
@@ -1110,52 +1231,328 @@ export const AdminGuideCMSPage: React.FC = () => {
               </div>
             </div>
 
-            <div style={{ borderLeft: '3px solid var(--primary)', paddingLeft: 10, marginTop: 10 }}>
+            {/* Quản lý ngày nghỉ lễ / đóng cửa đột xuất theo ngày cụ thể */}
+            <div style={{ padding: 14, borderRadius: 10, background: 'var(--bg-card)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-main)' }}>
+                Ngày nghỉ lễ / Đóng cửa đột xuất (hệ thống tự báo đóng cửa theo ngày này)
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <input
+                  type="date"
+                  value={newHolidayDate}
+                  onChange={(e) => setNewHolidayDate(e.target.value)}
+                  style={{ padding: '8px 10px', background: 'var(--bg-subtle, rgba(255,255,255,0.03))', border: '1px solid var(--border-color)', borderRadius: 6, color: 'var(--text-main)', fontSize: 13 }}
+                />
+                <input
+                  type="text"
+                  value={newHolidayReason}
+                  onChange={(e) => setNewHolidayReason(e.target.value)}
+                  placeholder="Lý do (vd: Nghỉ lễ Quốc khánh, Bảo trì...)"
+                  style={{ flex: '1 1 220px', padding: '8px 10px', background: 'var(--bg-subtle, rgba(255,255,255,0.03))', border: '1px solid var(--border-color)', borderRadius: 6, color: 'var(--text-main)', fontSize: 13 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    if (!newHolidayDate) return;
+                    const cur = form.guideClosedDates || [];
+                    if (cur.some((item) => item.date === newHolidayDate)) {
+                      showToast('Ngày này đã có trong danh sách ngày nghỉ', 'info');
+                      return;
+                    }
+                    setForm((prev) => ({
+                      ...prev,
+                      guideClosedDates: [...(prev.guideClosedDates || []), { date: newHolidayDate, reason: newHolidayReason.trim() || 'Nghỉ lễ / Đóng cửa theo lịch' }]
+                        .sort((a, b) => a.date.localeCompare(b.date))
+                    }));
+                    setNewHolidayDate('');
+                    setNewHolidayReason('');
+                  }}
+                >
+                  + Thêm ngày nghỉ
+                </button>
+              </div>
+              {(form.guideClosedDates || []).length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 2 }}>
+                  {(form.guideClosedDates || []).map((hItem) => (
+                    <span
+                      key={hItem.date}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        fontSize: 12,
+                        background: 'rgba(217, 83, 79, 0.1)',
+                        border: '1px solid rgba(217, 83, 79, 0.25)',
+                        color: '#D9534F'
+                      }}
+                    >
+                      <strong>{hItem.date}</strong>
+                      {hItem.reason ? `• ${hItem.reason}` : ''}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            guideClosedDates: (prev.guideClosedDates || []).filter((x) => x.date !== hItem.date)
+                          }))
+                        }
+                        style={{ background: 'none', border: 'none', color: '#D9534F', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
+                        title="Xóa ngày nghỉ"
+                      >
+                        <X size={13} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Khung giờ đón khách thực tế từ Quản lý Vé Tham Quan */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-muted)' }}>
+                  Khung giờ đón khách (đồng bộ trực tiếp với Quản lý Vé Tham Quan & Trang Tham Quan)
+                </div>
+                {timeSlots.length > 0 && (() => {
+                  const openNow = isMuseumOpenNow(timeSlots, systemNow, form.guideOpeningDays, form.guideOpenDaysOfWeek, form.guideClosedDates);
+                  return (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        padding: '3px 10px',
+                        borderRadius: 999,
+                        background: openNow ? 'rgba(76, 175, 80, 0.12)' : 'rgba(217, 83, 79, 0.12)',
+                        border: openNow ? '1px solid rgba(76, 175, 80, 0.3)' : '1px solid rgba(217, 83, 79, 0.3)',
+                        color: openNow ? '#4CAF50' : '#D9534F'
+                      }}
+                    >
+                      <span style={{ width: 6, height: 6, borderRadius: '50%', background: openNow ? '#4CAF50' : '#D9534F' }} />
+                      {formatDateTimeVN(systemNow)}: {openNow ? 'Đang mở cửa' : 'Đang đóng cửa'}
+                    </span>
+                  );
+                })()}
+              </div>
+              {loadingTicketCatalog && timeSlots.length === 0 ? (
+                <div style={{ padding: 14, borderRadius: 8, border: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: 13 }}>
+                  Đang tải khung giờ...
+                </div>
+              ) : timeSlots.length === 0 ? (
+                <div style={{ padding: 14, borderRadius: 8, border: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: 13 }}>
+                  Chưa có khung giờ nào. Vui lòng tạo ở mục Quản lý Vé Tham Quan.
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+                  {timeSlots.map((slot) => {
+                    const slotStatus = getSlotRealtimeStatus(slot, systemNow, form.guideOpeningDays, form.guideOpenDaysOfWeek, form.guideClosedDates, timeSlots);
+                    return (
+                      <div
+                        key={slot.id}
+                        style={{
+                          padding: 14,
+                          borderRadius: 10,
+                          background: 'var(--bg-card)',
+                          border: '1px solid var(--border-color)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 10
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              fontSize: 12,
+                              fontWeight: 600,
+                              color: slotStatus.isOpen ? '#4CAF50' : slotStatus.reason === 'disabled' ? 'var(--text-muted)' : '#D9534F'
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 6,
+                                height: 6,
+                                borderRadius: '50%',
+                                background: slotStatus.isOpen ? '#4CAF50' : slotStatus.reason === 'disabled' ? '#64748B' : '#D9534F'
+                              }}
+                            />
+                            {slotStatus.label}
+                          </span>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          disabled={savingCatalogItemId === slot.id}
+                          onClick={() => handleSaveSingleTimeSlot(slot)}
+                          style={{ padding: '4px 10px', fontSize: 12 }}
+                        >
+                          {savingCatalogItemId === slot.id ? 'Đang lưu...' : 'Lưu khung giờ'}
+                        </button>
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 4 }}>
+                          Tên khung giờ
+                        </label>
+                        <input
+                          type="text"
+                          value={slot.slotName}
+                          onChange={(e) =>
+                            setTimeSlots((prev) =>
+                              prev.map((s) => (s.id === slot.id ? { ...s, slotName: e.target.value } : s))
+                            )
+                          }
+                          style={{ width: '100%', padding: '8px 10px', background: 'var(--bg-subtle, rgba(255,255,255,0.03))', border: '1px solid var(--border-color)', borderRadius: 6, color: 'var(--text-main)', fontSize: 13 }}
+                        />
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 4 }}>
+                            Giờ mở
+                          </label>
+                          <input
+                            type="text"
+                            value={slot.openTime ?? slot.startTime ?? ''}
+                            onChange={(e) =>
+                              setTimeSlots((prev) =>
+                                prev.map((s) => (s.id === slot.id ? { ...s, openTime: e.target.value, startTime: e.target.value } : s))
+                              )
+                            }
+                            placeholder="08:00"
+                            style={{ width: '100%', padding: '8px 10px', background: 'var(--bg-subtle, rgba(255,255,255,0.03))', border: '1px solid var(--border-color)', borderRadius: 6, color: 'var(--text-main)', fontSize: 13 }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 4 }}>
+                            Giờ đóng
+                          </label>
+                          <input
+                            type="text"
+                            value={slot.closeTime ?? slot.endTime ?? ''}
+                            onChange={(e) =>
+                              setTimeSlots((prev) =>
+                                prev.map((s) => (s.id === slot.id ? { ...s, closeTime: e.target.value, endTime: e.target.value } : s))
+                              )
+                            }
+                            placeholder="11:30"
+                            style={{ width: '100%', padding: '8px 10px', background: 'var(--bg-subtle, rgba(255,255,255,0.03))', border: '1px solid var(--border-color)', borderRadius: 6, color: 'var(--text-main)', fontSize: 13 }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div style={{ borderLeft: '3px solid var(--primary)', paddingLeft: 10, marginTop: 6 }}>
               <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--heading-color)' }}>
-                Biểu phí vé tham quan niêm yết
+                Biểu phí vé tham quan niêm yết (đồng bộ với Quản lý Vé Tham Quan)
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-main)', marginBottom: 6 }}>
-                  Giá vé: Người lớn (Khách VN & Quốc tế)
-                </label>
-                <input
-                  type="text"
-                  value={form.guideTicketAdult || ''}
-                  onChange={(e) => handleChange('guideTicketAdult', e.target.value)}
-                  placeholder="30.000 ₫"
-                  style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 8, color: 'var(--text-main)', fontSize: 13 }}
-                />
+            {loadingTicketCatalog && ticketTypes.length === 0 ? (
+              <div style={{ padding: 14, borderRadius: 8, border: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: 13 }}>
+                Đang tải biểu phí vé...
               </div>
+            ) : ticketTypes.length === 0 ? (
+              <div style={{ padding: 14, borderRadius: 8, border: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: 13 }}>
+                Chưa có loại vé nào. Vui lòng tạo ở mục Quản lý Vé Tham Quan.
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+                {ticketTypes.map((tt) => (
+                  <div
+                    key={tt.id}
+                    style={{
+                      padding: 14,
+                      borderRadius: 10,
+                      background: 'var(--bg-card)',
+                      border: '1px solid var(--border-color)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 11.5, fontFamily: 'monospace', color: 'var(--text-muted)', background: 'var(--bg-subtle, rgba(255,255,255,0.05))', padding: '2px 7px', borderRadius: 4 }}>
+                        {tt.code}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={savingCatalogItemId === tt.id}
+                        onClick={() => handleSaveSingleTicketType(tt)}
+                        style={{ padding: '4px 10px', fontSize: 12 }}
+                      >
+                        {savingCatalogItemId === tt.id ? 'Đang lưu...' : 'Lưu loại vé'}
+                      </button>
+                    </div>
 
-              <div>
-                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-main)', marginBottom: 6 }}>
-                  Giá vé: Học sinh, Sinh viên
-                </label>
-                <input
-                  type="text"
-                  value={form.guideTicketStudent || ''}
-                  onChange={(e) => handleChange('guideTicketStudent', e.target.value)}
-                  placeholder="15.000 ₫"
-                  style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 8, color: 'var(--text-main)', fontSize: 13 }}
-                />
-              </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 4 }}>
+                        Tên loại vé hiển thị
+                      </label>
+                      <input
+                        type="text"
+                        value={tt.name}
+                        onChange={(e) =>
+                          setTicketTypes((prev) =>
+                            prev.map((item) => (item.id === tt.id ? { ...item, name: e.target.value } : item))
+                          )
+                        }
+                        style={{ width: '100%', padding: '8px 10px', background: 'var(--bg-subtle, rgba(255,255,255,0.03))', border: '1px solid var(--border-color)', borderRadius: 6, color: 'var(--text-main)', fontSize: 13 }}
+                      />
+                    </div>
 
-              <div>
-                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-main)', marginBottom: 6 }}>
-                  Giá vé: Trẻ em & Đối tượng chính sách
-                </label>
-                <input
-                  type="text"
-                  value={form.guideTicketChild || ''}
-                  onChange={(e) => handleChange('guideTicketChild', e.target.value)}
-                  placeholder="Miễn phí"
-                  style={{ width: '100%', padding: '9px 12px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 8, color: 'var(--text-main)', fontSize: 13 }}
-                />
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                        <label style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          Giá vé (VNĐ, nhập 0 nếu miễn phí)
+                        </label>
+                        <span style={{ fontSize: 11.5, fontWeight: 600, color: Number(tt.price) <= 0 ? '#4CAF50' : 'var(--text-main)' }}>
+                          {Number(tt.price) <= 0 ? 'Miễn phí' : `${new Intl.NumberFormat('vi-VN').format(Number(tt.price) || 0)} ₫`}
+                        </span>
+                      </div>
+                      <input
+                        type="number"
+                        min={0}
+                        step={1000}
+                        value={tt.price}
+                        onChange={(e) =>
+                          setTicketTypes((prev) =>
+                            prev.map((item) => (item.id === tt.id ? { ...item, price: Number(e.target.value) } : item))
+                          )
+                        }
+                        style={{ width: '100%', padding: '8px 10px', background: 'var(--bg-subtle, rgba(255,255,255,0.03))', border: '1px solid var(--border-color)', borderRadius: 6, color: 'var(--text-main)', fontSize: 13 }}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 4 }}>
+                        Quy định / đối tượng áp dụng
+                      </label>
+                      <input
+                        type="text"
+                        value={tt.description || ''}
+                        onChange={(e) =>
+                          setTicketTypes((prev) =>
+                            prev.map((item) => (item.id === tt.id ? { ...item, description: e.target.value } : item))
+                          )
+                        }
+                        style={{ width: '100%', padding: '8px 10px', background: 'var(--bg-subtle, rgba(255,255,255,0.03))', border: '1px solid var(--border-color)', borderRadius: 6, color: 'var(--text-main)', fontSize: 13 }}
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
-            </div>
+            )}
           </div>
         )}
 

@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   RefreshCw,
   Download,
-  Search
+  Search,
+  ExternalLink
 } from 'lucide-react';
 import XLSX from 'xlsx-js-style';
 import { api } from '../../services/api';
@@ -14,9 +15,9 @@ import {
   AnalyticsTimelineItem
 } from '../../types';
 import { useClientTranslation } from '../../context/ClientTranslationContext';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../components/Toast';
 import { Pagination } from '../../components/Pagination';
-import { AnalyticsInteractiveChart } from '../../components/admin/AnalyticsInteractiveChart';
 
 // Bản dịch xuất Excel đồng bộ theo 5 ngôn ngữ hệ thống
 const EXCEL_I18N: Record<string, any> = {
@@ -380,14 +381,81 @@ const EXCEL_I18N: Record<string, any> = {
 export const AdminAnalyticsPage: React.FC = () => {
   const { t, currentLang } = useClientTranslation();
   const { showToast } = useToast();
+  const { token: authCtxToken } = useAuth();
+  const adminToken = authCtxToken || localStorage.getItem('museum_admin_token') || localStorage.getItem('token') || '';
 
-  // Tab con nghiệp vụ (Tối giản chuẩn Admin, không icon lòe loẹt)
-  const [subTab, setSubTab] = useState<'overview' | 'tickets' | 'rooms' | 'artifacts'>('overview');
+  // Tab con nghiệp vụ chuẩn Admin: Ưu tiên 3 Dashboard Grafana Live, không tự vẽ biểu đồ thủ công
+  type AnalyticsSubTab = 'grafana-analytics' | 'grafana-infra' | 'grafana-apm' | 'tickets' | 'rooms' | 'artifacts';
+  const [subTab, setSubTab] = useState<AnalyticsSubTab>('grafana-analytics');
+  const [mountedTabs, setMountedTabs] = useState<Set<AnalyticsSubTab>>(new Set(['grafana-analytics']));
+  const [tabTransitioning, setTabTransitioning] = useState<boolean>(false);
+
+  const handleSubTabChange = (newTab: AnalyticsSubTab) => {
+    if (newTab === subTab) return;
+    setSubTab(newTab);
+    setMountedTabs((prev) => new Set(prev).add(newTab));
+  };
+
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  const handleGrafanaIframeLoad = (iframe: HTMLIFrameElement | null) => {
+    if (!iframe) return;
+    try {
+      const iframeWin = iframe.contentWindow;
+      if (iframeWin) {
+        iframeWin.addEventListener(
+          'wheel',
+          (e: WheelEvent) => {
+            if (contentRef.current) {
+              contentRef.current.scrollTop += e.deltaY;
+            }
+          },
+          { passive: true }
+        );
+      }
+    } catch {
+      // Cross-origin fallback
+    }
+  };
+
+  // Đảm bảo cookie museum_admin_token và auth_token luôn có sẵn để iframe Grafana và các sub-request Nginx luôn xác thực thành công
+  useEffect(() => {
+    const activeToken = authCtxToken || localStorage.getItem('museum_admin_token') || localStorage.getItem('token');
+    if (activeToken) {
+      document.cookie = `museum_admin_token=${encodeURIComponent(activeToken)}; path=/; max-age=604800; SameSite=Lax`;
+      document.cookie = `auth_token=${encodeURIComponent(activeToken)}; path=/; max-age=604800; SameSite=Lax`;
+    }
+  }, [authCtxToken]);
 
   // Bộ lọc thời gian chuẩn
   const [timeRange, setTimeRange] = useState<string>('month');
   const [customStart, setCustomStart] = useState<string>('');
   const [customEnd, setCustomEnd] = useState<string>('');
+
+  // Đồng bộ tham số thời gian chuẩn của Grafana (from/to) theo bộ lọc Admin
+  const grafanaTimeQuery = useMemo(() => {
+    switch (timeRange) {
+      case 'today':
+        return '&from=now%2Fd&to=now';
+      case 'week':
+        return '&from=now-7d&to=now';
+      case 'month':
+        return '&from=now%2FM&to=now';
+      case 'year':
+        return '&from=now%2Fy&to=now';
+      case 'all':
+        return '&from=now-5y&to=now';
+      case 'custom':
+        if (customStart && customEnd) {
+          const fromTs = new Date(`${customStart}T00:00:00`).getTime();
+          const toTs = new Date(`${customEnd}T23:59:59`).getTime();
+          return `&from=${fromTs}&to=${toTs}`;
+        }
+        return '&from=now-30d&to=now';
+      default:
+        return '&from=now%2FM&to=now';
+    }
+  }, [timeRange, customStart, customEnd]);
 
   // Trạng thái dữ liệu
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
@@ -1048,7 +1116,7 @@ export const AdminAnalyticsPage: React.FC = () => {
   };
 
   return (
-    <div className="admin-content admin-analytics-page" style={{ padding: '24px 28px' }}>
+    <div ref={contentRef} className="admin-content admin-analytics-page" style={{ minHeight: '100%', display: 'flex', flexDirection: 'column' }}>
       {/* 1. HEADER & THAO TÁC TRANG CHUẨN ADMIN */}
       <div className="analytics-header">
         <div className="analytics-title-group">
@@ -1133,29 +1201,7 @@ export const AdminAnalyticsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. CHUYỂN ĐỔI TAB CON TỐI GIẢN (KHÔNG ICON, ĐÚNG CHUẨN ADMIN) */}
-      <div className="analytics-subtabs">
-        {[
-          { id: 'overview', label: t('analytics.tabOverview', 'Tổng quan & Xu hướng') },
-          { id: 'tickets', label: t('analytics.tabTickets', 'Doanh thu & Giao dịch vé') },
-          { id: 'rooms', label: t('analytics.tabRooms', 'Gian phòng Tour 360°') },
-          { id: 'artifacts', label: t('analytics.tabArtifacts', 'Cổ vật & Bảo vật 3D') }
-        ].map((tab) => {
-          const isActive = subTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              className={`analytics-subtab-btn ${isActive ? 'active' : ''}`}
-              onClick={() => setSubTab(tab.id as any)}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 3. DÃY THẺ KPI TỐI GIẢN (CHIA 2 HÀNG 3 CỘT CÂN ĐỐI 100%, KHÔNG ICON MÀU MÈ) */}
+      {/* 2. DÃY THẺ KPI TỔNG HỢP (LUÔN CỐ ĐỊNH PHÍA TRÊN CHO TẤT CẢ CÁC TAB, ĐỒNG BỘ CHUẨN DESIGN SYSTEM BẢO TÀNG) */}
       <div className="analytics-kpi-grid">
         <div className="analytics-kpi-item">
           <div className="kpi-label">
@@ -1224,222 +1270,199 @@ export const AdminAnalyticsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* ========================================================
-          TAB 1: TỔNG QUAN & BIỂU ĐỒ DIỄN BIẾN
-          ======================================================== */}
-      {subTab === 'overview' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* 1. BIỂU ĐỒ DIỆN TÍCH & CỘT TƯƠNG TÁC CAO CẤP */}
-          <AnalyticsInteractiveChart
-            timelineData={timelineData}
-            timeRange={timeRange}
-            formatVND={formatVND}
-          />
-
-          {/* 2. HAI KHUNG PHÂN BỔ: LOẠI VÉ & KÊNH THANH TOÁN (TỐI GIẢN CHUẨN ADMIN) */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
-            {/* Phân bổ theo loại vé */}
-            <div
-              style={{
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border-color)',
-                borderRadius: 8,
-                padding: '16px 20px',
-                minHeight: 180
-              }}
+      {/* 3. CHUYỂN ĐỔI TAB CON TỐI GIẢN (KHÔNG ICON, ĐÚNG CHUẨN ADMIN) */}
+      <div className="analytics-subtabs">
+        {[
+          { id: 'grafana-analytics', label: 'Nghiệp vụ Di sản & Doanh thu' },
+          { id: 'grafana-infra', label: 'Hạ tầng VPS & Container' },
+          { id: 'grafana-apm', label: 'Hiệu năng API & Mạng (APM)' },
+          { id: 'tickets', label: t('analytics.tabTickets', 'Doanh thu & Giao dịch vé') },
+          { id: 'rooms', label: t('analytics.tabRooms', 'Gian phòng Tour 360°') },
+          { id: 'artifacts', label: t('analytics.tabArtifacts', 'Cổ vật & Bảo vật 3D') }
+        ].map((tab) => {
+          const isActive = subTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className={`analytics-subtab-btn ${isActive ? 'active' : ''}`}
+              onClick={() => handleSubTabChange(tab.id as any)}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-                <h3 style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--heading-color)', margin: 0 }}>
-                  {t('analytics.byTypeTitle', 'Phân bổ theo loại vé')}
-                </h3>
-                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  {analytics?.ticketsByType?.length || 0} phân loại
-                </span>
-              </div>
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
 
-              {analytics?.ticketsByType && analytics.ticketsByType.length > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {analytics.ticketsByType.map((tItem, i) => (
-                    <div key={i}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
-                        <span style={{ color: 'var(--text-main)' }}>{tItem.title || tItem.typeCode}</span>
-                        <span style={{ color: 'var(--text-muted)' }}>
-                          {tItem.count} vé • {formatVND(tItem.revenue)} ({tItem.percentage}%)
-                        </span>
-                      </div>
-                      <div
-                        style={{
-                          width: '100%',
-                          height: 5,
-                          background: 'rgba(255, 255, 255, 0.08)',
-                          borderRadius: 3,
-                          overflow: 'hidden'
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: `${Math.min(tItem.percentage, 100)}%`,
-                            height: '100%',
-                            background: 'var(--primary)',
-                            borderRadius: 3
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-muted)', fontSize: 12.5 }}>
-                  {t('analytics.noData', 'Chưa có giao dịch theo loại vé')}
-                </div>
-              )}
-            </div>
-
-            {/* Phân bổ theo phương thức thanh toán */}
-            <div
-              style={{
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border-color)',
-                borderRadius: 8,
-                padding: '16px 20px',
-                minHeight: 180
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-                <h3 style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--heading-color)', margin: 0 }}>
-                  {t('analytics.byPaymentTitle', 'Phương thức thanh toán')}
-                </h3>
-                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  {analytics?.paymentMethods?.length || 0} cổng kết nối
-                </span>
-              </div>
-
-              {analytics?.paymentMethods && analytics.paymentMethods.length > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {analytics.paymentMethods.map((pItem, i) => (
-                    <div key={i}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
-                        <span style={{ color: 'var(--text-main)' }}>{pItem.method}</span>
-                        <span style={{ color: 'var(--text-muted)' }}>
-                          {pItem.count} đơn • {formatVND(pItem.revenue)} ({pItem.percentage}%)
-                        </span>
-                      </div>
-                      <div
-                        style={{
-                          width: '100%',
-                          height: 5,
-                          background: 'rgba(255, 255, 255, 0.08)',
-                          borderRadius: 3,
-                          overflow: 'hidden'
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: `${Math.min(pItem.percentage, 100)}%`,
-                            height: '100%',
-                            background: '#22C55E',
-                            borderRadius: 3
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-muted)', fontSize: 12.5 }}>
-                  {t('analytics.noData', 'Chưa có dữ liệu kênh thanh toán')}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 3. BẢNG GIAO DỊCH VÉ GẦN ĐÂY CÓ CHIỀU CAO CỐ ĐỊNH */}
+      {/* 4. KHUNG HIỂN THỊ NỘI DUNG TAB VỚI KÍCH THƯỚC CỐ ĐỊNH & HIỆU ỨNG CHUYỂN TAB MƯỢT MÀ */}
+      <div className="analytics-tab-viewport">
+        {tabTransitioning && (
           <div
             style={{
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 8,
-              overflow: 'hidden',
-              minHeight: 280,
+              position: 'absolute',
+              inset: 0,
+              zIndex: 50,
+              backgroundColor: 'rgba(17, 18, 23, 0.85)',
+              backdropFilter: 'blur(4px)',
               display: 'flex',
               flexDirection: 'column',
-              justifyContent: 'space-between'
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 16,
+              borderRadius: 8,
+              transition: 'opacity 0.25s ease'
             }}
           >
-            <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--heading-color)' }}>
-                Giao dịch vé mới nhất trong kỳ
+            <div
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: '50%',
+                border: '3px solid rgba(212, 160, 23, 0.2)',
+                borderTopColor: '#D4A017',
+                animation: 'spin 0.8s linear infinite'
+              }}
+            />
+            <span style={{ fontSize: 13, color: '#E5BA55', fontWeight: 500, letterSpacing: '0.4px' }}>
+              Đang tải dữ liệu viễn trắc hệ thống...
+            </span>
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 1: BẢNG ĐIỀU KHIỂN GRAFANA - NGHIỆP VỤ & DOANH THU (KEEP-ALIVE)
+            ======================================================== */}
+        {mountedTabs.has('grafana-analytics') && (
+          <div
+            className="grafana-iframe-container"
+            style={{ display: subTab === 'grafana-analytics' ? 'block' : 'none' }}
+          >
+            <div className="grafana-card-header">
+              <div className="grafana-header-info">
+                <div className="grafana-header-title">
+                  <span>Bảng điều khiển Nghiệp vụ Di sản & Doanh thu Vé</span>
+                  <span style={{ fontSize: 10.5, padding: '2px 8px', borderRadius: 4, backgroundColor: 'rgba(212, 160, 23, 0.12)', color: 'var(--accent-gold)', border: '1px solid rgba(212, 160, 23, 0.25)' }}>
+                    PostgreSQL Read-Only Mode
+                  </span>
+                </div>
+                <span className="grafana-header-desc">
+                  Động cơ Grafana phân tích số liệu thực tế vé tham quan, doanh thu thanh toán PayOS/VietQR và tỷ lệ số hóa di sản 3D
+                </span>
               </div>
+
               <button
                 type="button"
-                onClick={() => setSubTab('tickets')}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-main)',
-                  fontSize: 12.5,
-                  cursor: 'pointer',
-                  textDecoration: 'underline'
+                className="btn btn-secondary btn-sm grafana-fullscreen-btn"
+                onClick={() => {
+                  window.open(`/grafana/d/museum-analytics-03?token=${encodeURIComponent(adminToken)}${grafanaTimeQuery}`, '_blank');
                 }}
               >
-                Xem tất cả giao dịch
+                <ExternalLink size={13} />
+                <span>Mở toàn màn hình</span>
               </button>
             </div>
 
-            <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', flex: 1 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 12.5 }}>
-                <thead>
-                  <tr style={{ background: 'rgba(0, 0, 0, 0.2)', borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: 11, textTransform: 'uppercase' }}>
-                    <th style={{ padding: '9px 16px', width: '16%' }}>Mã vé</th>
-                    <th style={{ padding: '9px 16px', width: '28%' }}>Khách tham quan</th>
-                    <th style={{ padding: '9px 16px', width: '20%' }}>Loại vé</th>
-                    <th style={{ padding: '9px 16px', width: '14%', textAlign: 'right' }}>Tổng tiền</th>
-                    <th style={{ padding: '9px 16px', width: '12%' }}>Trạng thái</th>
-                    <th style={{ padding: '9px 16px', width: '10%' }}>Thời gian</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredTickets.slice(0, 4).map((tItem) => (
-                    <tr key={tItem.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                      <td style={{ padding: '10px 16px', fontFamily: 'monospace', color: 'var(--text-main)' }}>
-                        {tItem.ticketCode}
-                      </td>
-                      <td style={{ padding: '10px 16px', color: 'var(--text-main)' }}>
-                        {tItem.userName}
-                      </td>
-                      <td style={{ padding: '10px 16px', color: 'var(--text-muted)' }}>
-                        {tItem.ticketTitle || tItem.ticketType}
-                      </td>
-                      <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 600, color: 'var(--text-main)' }}>
-                        {formatVND(tItem.totalAmount)}
-                      </td>
-                      <td style={{ padding: '10px 16px' }}>
-                        {renderStatusDot(tItem.status)}
-                      </td>
-                      <td style={{ padding: '10px 16px', color: 'var(--text-muted)', fontSize: 12 }}>
-                        {formatDate(tItem.createdAt)}
-                      </td>
-                    </tr>
-                  ))}
-                  {filteredTickets.length === 0 && (
-                    <tr>
-                      <td colSpan={6} style={{ textAlign: 'center', padding: '36px 0', color: 'var(--text-muted)' }}>
-                        Chưa có giao dịch vé nào trong kỳ này
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <iframe
+              ref={(el) => { if (el) handleGrafanaIframeLoad(el); }}
+              onLoad={(e) => handleGrafanaIframeLoad(e.currentTarget)}
+              src={`/grafana/d/museum-analytics-03?kiosk&theme=dark&token=${encodeURIComponent(adminToken)}${grafanaTimeQuery}`}
+              className="grafana-embed-iframe iframe-analytics"
+              title="Bảng điều khiển Nghiệp vụ Di sản & Doanh thu Vé"
+            />
           </div>
-        </div>
-      )}
+        )}
+
+        {/* ========================================================
+            TAB 2: BẢNG ĐIỀU KHIỂN GRAFANA - HẠ TẦNG VPS & CONTAINER (KEEP-ALIVE)
+            ======================================================== */}
+        {mountedTabs.has('grafana-infra') && (
+          <div
+            className="grafana-iframe-container"
+            style={{ display: subTab === 'grafana-infra' ? 'block' : 'none' }}
+          >
+            <div className="grafana-card-header">
+              <div className="grafana-header-info">
+                <div className="grafana-header-title">
+                  <span>Bảng điều khiển Giám sát Hạ tầng VPS & Container Docker</span>
+                  <span style={{ fontSize: 10.5, padding: '2px 8px', borderRadius: 4, backgroundColor: 'rgba(212, 160, 23, 0.12)', color: 'var(--accent-gold)', border: '1px solid rgba(212, 160, 23, 0.25)' }}>
+                    Prometheus Scraper
+                  </span>
+                </div>
+                <span className="grafana-header-desc">
+                  Giám sát dung lượng RAM RSS, Heap Memory, thời gian Uptime và tần suất CPU NodeJS theo thời gian thực
+                </span>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm grafana-fullscreen-btn"
+                onClick={() => {
+                  window.open(`/grafana/d/museum-infra-01?token=${encodeURIComponent(adminToken)}${grafanaTimeQuery}`, '_blank');
+                }}
+              >
+                <ExternalLink size={13} />
+                <span>Mở toàn màn hình</span>
+              </button>
+            </div>
+
+            <iframe
+              ref={(el) => { if (el) handleGrafanaIframeLoad(el); }}
+              onLoad={(e) => handleGrafanaIframeLoad(e.currentTarget)}
+              src={`/grafana/d/museum-infra-01?kiosk&theme=dark&token=${encodeURIComponent(adminToken)}${grafanaTimeQuery}`}
+              className="grafana-embed-iframe iframe-standard"
+              title="Bảng điều khiển Hạ tầng VPS & Container"
+            />
+          </div>
+        )}
+
+        {/* ========================================================
+            TAB 3: BẢNG ĐIỀU KHIỂN GRAFANA - HIỆU NĂNG API & MẠNG (KEEP-ALIVE)
+            ======================================================== */}
+        {mountedTabs.has('grafana-apm') && (
+          <div
+            className="grafana-iframe-container"
+            style={{ display: subTab === 'grafana-apm' ? 'block' : 'none' }}
+          >
+            <div className="grafana-card-header">
+              <div className="grafana-header-info">
+                <div className="grafana-header-title">
+                  <span>Bảng điều khiển Hiệu năng API & Độ trễ Mạng (APM Telemetry)</span>
+                  <span style={{ fontSize: 10.5, padding: '2px 8px', borderRadius: 4, backgroundColor: 'rgba(212, 160, 23, 0.12)', color: 'var(--accent-gold)', border: '1px solid rgba(212, 160, 23, 0.25)' }}>
+                    Prometheus & Express APM
+                  </span>
+                </div>
+                <span className="grafana-header-desc">
+                  Đo lường lưu lượng mạng Request/giây (RPS), phân vị độ trễ p50/p95/p99 và tỷ lệ mã trạng thái HTTP 2xx/4xx/5xx
+                </span>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm grafana-fullscreen-btn"
+                onClick={() => {
+                  window.open(`/grafana/d/museum-apm-02?token=${encodeURIComponent(adminToken)}${grafanaTimeQuery}`, '_blank');
+                }}
+              >
+                <ExternalLink size={13} />
+                <span>Mở toàn màn hình</span>
+              </button>
+            </div>
+
+            <iframe
+              ref={(el) => { if (el) handleGrafanaIframeLoad(el); }}
+              onLoad={(e) => handleGrafanaIframeLoad(e.currentTarget)}
+              src={`/grafana/d/museum-apm-02?kiosk&theme=dark&token=${encodeURIComponent(adminToken)}${grafanaTimeQuery}`}
+              className="grafana-embed-iframe iframe-standard"
+              title="Bảng điều khiển Hiệu năng API & Mạng (APM)"
+            />
+          </div>
+        )}
 
       {/* ========================================================
           TAB 2: DOANH THU & GIAO DỊCH VÉ CHI TIẾT (CỐ ĐỊNH CHIỀU CAO)
           ======================================================== */}
       {subTab === 'tickets' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="analytics-tab-content-full">
           {/* Bộ lọc vé */}
           <div className="analytics-filter-toolbar">
             <div className="analytics-filter-controls">
@@ -1480,20 +1503,9 @@ export const AdminAnalyticsPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Bảng danh sách vé với chiều cao cố định minHeight 440px không bị co giật */}
-          <div
-            style={{
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 8,
-              overflow: 'hidden',
-              minHeight: 440,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between'
-            }}
-          >
-            <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', width: '100%', flex: 1 }}>
+          {/* Bảng danh sách vé full chiều cao cố định, phân trang sát chân trang không bị co giật */}
+          <div className="analytics-table-card-full">
+            <div className="analytics-table-scroll-full">
               <table style={{ minWidth: 860, width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
                 <thead>
                   <tr
@@ -1573,7 +1585,7 @@ export const AdminAnalyticsPage: React.FC = () => {
             </div>
 
             {/* Phân trang cố định dưới chân khung bảng */}
-            <div style={{ borderTop: '1px solid var(--border-color)', marginTop: 'auto' }}>
+            <div className="analytics-table-pagination-footer">
               <Pagination
                 currentPage={ticketsPage}
                 totalItems={filteredTickets.length}
@@ -1594,7 +1606,7 @@ export const AdminAnalyticsPage: React.FC = () => {
           TAB 3: GIAN PHÒNG TOUR 360° (CỐ ĐỊNH CHIỀU CAO)
           ======================================================== */}
       {subTab === 'rooms' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="analytics-tab-content-full">
           <div
             style={{
               background: 'var(--bg-card)',
@@ -1641,19 +1653,8 @@ export const AdminAnalyticsPage: React.FC = () => {
             </div>
           </div>
 
-          <div
-            style={{
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 8,
-              overflow: 'hidden',
-              minHeight: 440,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between'
-            }}
-          >
-            <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', width: '100%', flex: 1 }}>
+          <div className="analytics-table-card-full">
+            <div className="analytics-table-scroll-full">
               <table style={{ minWidth: 800, width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
                 <thead>
                   <tr
@@ -1728,7 +1729,7 @@ export const AdminAnalyticsPage: React.FC = () => {
               </table>
             </div>
 
-            <div style={{ borderTop: '1px solid var(--border-color)', marginTop: 'auto' }}>
+            <div className="analytics-table-pagination-footer">
               <Pagination
                 currentPage={roomsPage}
                 totalItems={filteredRooms.length}
@@ -1749,7 +1750,7 @@ export const AdminAnalyticsPage: React.FC = () => {
           TAB 4: CỔ VẬT & BẢO VẬT 3D (CỐ ĐỊNH CHIỀU CAO & BẢNG CHUẨN MỰC)
           ======================================================== */}
       {subTab === 'artifacts' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="analytics-tab-content-full">
           {/* Hai bảng tóm tắt thời kỳ & phân loại: định dạng BẢNG chuẩn, cùng chiều cao */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
             {/* Phân bố theo thời kỳ lịch sử */}
@@ -1890,20 +1891,9 @@ export const AdminAnalyticsPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Bảng danh sách hiện vật có chiều cao cố định minHeight 440px */}
-          <div
-            style={{
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 8,
-              overflow: 'hidden',
-              minHeight: 440,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between'
-            }}
-          >
-            <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', width: '100%', flex: 1 }}>
+          {/* Bảng danh sách hiện vật full chiều cao cố định */}
+          <div className="analytics-table-card-full">
+            <div className="analytics-table-scroll-full">
               <table style={{ minWidth: 840, width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
                 <thead>
                   <tr
@@ -1974,7 +1964,7 @@ export const AdminAnalyticsPage: React.FC = () => {
               </table>
             </div>
 
-            <div style={{ borderTop: '1px solid var(--border-color)', marginTop: 'auto' }}>
+            <div className="analytics-table-pagination-footer">
               <Pagination
                 currentPage={artifactsPage}
                 totalItems={filteredArtifacts.length}
@@ -1990,6 +1980,8 @@ export const AdminAnalyticsPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      </div>
     </div>
   );
 };

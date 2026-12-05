@@ -15,6 +15,7 @@ import {
   Globe,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Info,
   X,
   Check,
@@ -44,6 +45,16 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
   onNavigateRoom
 }) => {
   const { currentLang, activeLanguages, changeLanguage, t, localize } = useClientTranslation();
+
+  // Ngôn ngữ thuyết minh âm thanh ĐỘC LẬP cho gian phòng đang xem (KHÔNG thay đổi ngôn ngữ hệ thống UI)
+  const [roomAudioLang, setRoomAudioLang] = useState<string>(() => (currentLang || 'vi').toLowerCase());
+
+  // Đồng bộ ngầm khi ngôn ngữ hệ thống thay đổi nếu chưa chủ động chọn giọng đọc
+  useEffect(() => {
+    if (currentLang) {
+      setRoomAudioLang((prev) => prev || currentLang.toLowerCase());
+    }
+  }, [currentLang]);
 
   // State cho dropdown chọn phòng & chọn ngôn ngữ
   const [isRoomDropdownOpen, setIsRoomDropdownOpen] = useState(false);
@@ -177,8 +188,8 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Xác định file âm thanh hoặc văn bản thuyết minh theo ngôn ngữ hiện hành
-  const getNarrationData = () => {
+  // Xác định file âm thanh hoặc văn bản thuyết minh theo ngôn ngữ giọng đọc riêng của phòng
+  const getNarrationData = (overrideLang?: string) => {
     let transObj: Record<string, any> = {};
     if (typeof currentRoom.translations === 'string') {
       try { transObj = JSON.parse(currentRoom.translations); } catch { transObj = {}; }
@@ -186,7 +197,7 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
       transObj = currentRoom.translations;
     }
 
-    const lang = (currentLang || 'vi').toLowerCase();
+    const lang = (overrideLang || roomAudioLang || currentLang || 'vi').toLowerCase();
     const langData = transObj[lang] || {};
 
     let audioUrl = '';
@@ -215,6 +226,25 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
     };
   };
 
+  // Kiểm tra ngôn ngữ bất kỳ có file âm thanh thu âm trong phòng này hay không
+  const checkLanguageAudioStatus = (langCode: string) => {
+    let transObj: Record<string, any> = {};
+    if (typeof currentRoom.translations === 'string') {
+      try { transObj = JSON.parse(currentRoom.translations); } catch { transObj = {}; }
+    } else if (currentRoom.translations && typeof currentRoom.translations === 'object') {
+      transObj = currentRoom.translations;
+    }
+    const code = langCode.toLowerCase();
+    const langData = transObj[code] || {};
+    let audio = '';
+    if (code === 'vi') {
+      audio = langData.audioUrl || currentRoom.audioUrl || (currentRoom as any).audio_url || '';
+    } else {
+      audio = langData.audioUrl || '';
+    }
+    return Boolean(audio && typeof audio === 'string' && audio.trim());
+  };
+
   // Dừng âm thanh khi chuyển phòng hoặc unmount
   const stopAudio = () => {
     if (audioRef.current) {
@@ -226,28 +256,25 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
     setVoiceProgress(0);
   };
 
-  // Khi phòng hoặc ngôn ngữ thay đổi, reset âm thanh
+  // Khi phòng hoặc ngôn ngữ thuyết minh thay đổi, reset và kiểm tra âm thanh
   useEffect(() => {
     stopAudio();
-    const data = getNarrationData();
+    const data = getNarrationData(roomAudioLang);
     setHasVoiceAudio(Boolean(data.audioUrl));
     return () => {
       stopAudio();
     };
-  }, [currentRoom.id, currentLang, currentRoom.translations, currentRoom.audioUrl]);
+  }, [currentRoom.id, roomAudioLang, currentRoom.translations, currentRoom.audioUrl]);
 
-  // Xử lý bật / tắt thuyết minh Voice AI
-  const toggleVoicePlayback = () => {
-    if (isPlayingVoice) {
-      stopAudio();
-      return;
-    }
-
-    const { audioUrl } = getNarrationData();
+  // Phát audio cho một ngôn ngữ cụ thể của phòng
+  const playAudioForLang = (targetLang?: string) => {
+    stopAudio();
+    const lang = (targetLang || roomAudioLang || 'vi').toLowerCase();
+    const { audioUrl } = getNarrationData(lang);
 
     if (!audioUrl) {
       setIsPlayingVoice(false);
-      const langUpper = (currentLang || 'vi').toUpperCase();
+      const langUpper = lang.toUpperCase();
       setVoiceToast(`Gian phòng chưa có bản thu âm giới thiệu cho ngôn ngữ [${langUpper}]. Ban quản lý đang cập nhật.`);
       setTimeout(() => setVoiceToast(null), 3500);
       return;
@@ -279,11 +306,52 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
     });
   };
 
+  // Xử lý bật / tắt thuyết minh Voice AI
+  const toggleVoicePlayback = () => {
+    if (isPlayingVoice) {
+      stopAudio();
+    } else {
+      playAudioForLang(roomAudioLang);
+    }
+  };
+
+  // Chọn ngôn ngữ thuyết minh cho phòng (hoàn toàn cục bộ, KHÔNG thay đổi ngôn ngữ hệ thống UI)
+  const handleSelectNarrationLanguage = (langCode: string) => {
+    const newLang = langCode.toLowerCase();
+    setRoomAudioLang(newLang);
+    setIsLangDropdownOpen(false);
+
+    // Nếu đang phát âm thanh dở dang, chuyển ngay sang phát audio ngôn ngữ mới
+    if (isPlayingVoice) {
+      setTimeout(() => {
+        playAudioForLang(newLang);
+      }, 120);
+    }
+  };
+
+  // Khi mở cửa sổ xem hiện vật 3D, lập tức tắt thuyết minh của gian phòng
+  // để ưu tiên thuyết minh âm thanh của hiện vật, không bị đọc đè lẫn nhau
+  useEffect(() => {
+    if (active3DArtifact) {
+      stopAudio();
+    }
+  }, [active3DArtifact]);
+
   const handleHotspotClick = (hotspot: Hotspot) => {
     if (hotspot.type === 'navigation' && hotspot.targetRoomId) {
       const target = allRooms.find((r) => r.id === hotspot.targetRoomId || r.code === hotspot.targetRoomId);
       if (target) {
         onNavigateRoom(target);
+        return;
+      }
+    }
+    // Nếu là điểm neo hiện vật, dừng âm thanh phòng và mở ngay mô hình 3D
+    if (hotspot.type === 'artifact' && hotspot.artifactId) {
+      const art = matchingArtifacts.find((a) => a.id === hotspot.artifactId || a.code === hotspot.artifactId) ||
+                  roomArtifactsList.find((a) => a.id === hotspot.artifactId || a.code === hotspot.artifactId);
+      if (art) {
+        stopAudio();
+        setActive3DArtifact(art);
         return;
       }
     }
@@ -581,86 +649,77 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsLangDropdownOpen((prev) => !prev)}
-                  title="Chọn ngôn ngữ giọng đọc"
+                  title="Chọn ngôn ngữ giọng đọc thuyết minh cho gian phòng này"
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 3,
-                    padding: '4px 6px',
+                    gap: 4,
+                    padding: '4px 8px',
                     borderRadius: 16,
                     border: 'none',
-                    background: 'transparent',
+                    background: isLangDropdownOpen ? 'rgba(212, 168, 106, 0.25)' : 'transparent',
                     color: '#D4A86A',
                     fontSize: '11px',
-                    fontWeight: 600,
+                    fontWeight: 700,
                     cursor: 'pointer',
-                    textTransform: 'uppercase'
+                    textTransform: 'uppercase',
+                    transition: 'all 0.2s ease'
                   }}
                 >
-                  <span>{currentLang}</span>
-                  <ChevronDown size={10} style={{ opacity: 0.7 }} />
+                  <Headphones size={11} style={{ opacity: 0.9 }} />
+                  <span>{roomAudioLang.toUpperCase()}</span>
+                  <ChevronDown
+                    size={10}
+                    style={{
+                      opacity: 0.7,
+                      transform: isLangDropdownOpen ? 'rotate(180deg)' : 'none',
+                      transition: 'transform 0.2s ease'
+                    }}
+                  />
                 </button>
 
                 {isLangDropdownOpen && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: 'calc(100% + 8px)',
-                      right: 0,
-                      width: 150,
-                      background: 'rgba(18, 22, 30, 0.96)',
-                      backdropFilter: 'blur(16px)',
-                      WebkitBackdropFilter: 'blur(16px)',
-                      border: '1px solid rgba(212, 168, 106, 0.35)',
-                      borderRadius: 12,
-                      padding: '6px',
-                      boxShadow: '0 12px 32px rgba(0,0,0,0.6)',
-                      zIndex: 200,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 2
-                    }}
-                  >
-                    <div style={{ fontSize: '10px', color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: 0.5, padding: '4px 8px', borderBottom: '1px solid rgba(255,255,255,0.08)', marginBottom: 2 }}>
-                      Ngôn ngữ thuyết minh
+                  <div className="client-tour-lang-dropdown">
+                    <div className="tour-lang-dd-header">
+                      <div className="tour-lang-dd-title">
+                        <Headphones size={12} style={{ color: '#D4A86A' }} />
+                        <span>Ngôn ngữ thuyết minh</span>
+                      </div>
+                      <span className="tour-lang-dd-hint">Chỉ áp dụng cho phòng này</span>
                     </div>
-                    {activeLanguages.map((lang) => {
-                      const isSelected = lang.code === currentLang;
-                      return (
-                        <button
-                          key={lang.code}
-                          type="button"
-                          onClick={() => {
-                            changeLanguage(lang.code);
-                            setIsLangDropdownOpen(false);
-                          }}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            width: '100%',
-                            padding: '6px 8px',
-                            borderRadius: 6,
-                            border: 'none',
-                            background: isSelected ? 'rgba(212, 168, 106, 0.16)' : 'transparent',
-                            color: isSelected ? '#D4A86A' : '#E5E7EB',
-                            fontSize: '12px',
-                            fontWeight: isSelected ? 600 : 400,
-                            cursor: 'pointer',
-                            textAlign: 'left',
-                            transition: 'background 0.15s'
-                          }}
-                        >
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span style={{ fontSize: '10px', fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: isSelected ? 'rgba(212, 168, 106, 0.25)' : 'rgba(255, 255, 255, 0.08)', color: '#D4A86A' }}>
-                              {lang.code.toUpperCase()}
-                            </span>
-                            <span>{lang.nativeName || lang.name}</span>
-                          </span>
-                          {isSelected && <Check size={13} style={{ color: '#D4A86A' }} />}
-                        </button>
-                      );
-                    })}
+
+                    <div className="tour-lang-dd-list">
+                      {activeLanguages.map((lang) => {
+                        const isSelected = lang.code.toLowerCase() === roomAudioLang.toLowerCase();
+                        const hasAudio = checkLanguageAudioStatus(lang.code);
+                        return (
+                          <button
+                            key={lang.code}
+                            type="button"
+                            className={`tour-lang-dd-item ${isSelected ? 'is-active' : ''}`}
+                            onClick={() => handleSelectNarrationLanguage(lang.code)}
+                          >
+                            <div className="tour-lang-dd-item-left">
+                              <span className="tour-lang-pill">{lang.code.toUpperCase()}</span>
+                              <span className="tour-lang-name">{lang.nativeName || lang.name}</span>
+                            </div>
+                            <div className="tour-lang-dd-item-right">
+                              {hasAudio ? (
+                                <span className="tour-lang-badge-audio" title="Có giọng đọc thu âm">
+                                  <Volume2 size={10} />
+                                  <span>Audio</span>
+                                </span>
+                              ) : (
+                                <span className="tour-lang-badge-text" title="Chưa có file âm thanh, chỉ có văn bản">
+                                  Văn bản
+                                </span>
+                              )}
+                              {isSelected && <Check size={12} className="tour-lang-check" />}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>
@@ -892,46 +951,6 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
               initialPitch={currentRoom.initialView?.pitch ?? 0}
               initialYaw={currentRoom.initialView?.yaw ?? 0}
               initialHfov={currentRoom.initialView?.fov ? Math.min(currentRoom.initialView.fov, 100) : 100}
-              extraBottomContent={
-                !isArtifactsSidebarOpen && (
-                  <button
-                    type="button"
-                    onClick={() => setIsArtifactsSidebarOpen(true)}
-                    className="client-tour-artifacts-reopen-btn"
-                    title="Mở danh sách cổ vật trưng bày trong gian phòng này"
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      padding: '4px 6px',
-                      color: '#F8FAFC',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      outline: 'none',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    <Box size={14} style={{ color: '#D4A86A', flexShrink: 0 }} />
-                    <span className="artifacts-btn-reopen-text">Cổ vật trong phòng</span>
-                    <span
-                      style={{
-                        fontSize: '10.5px',
-                        fontWeight: 800,
-                        padding: '1px 6px',
-                        borderRadius: 10,
-                        background: '#D4A86A',
-                        color: '#000',
-                        flexShrink: 0
-                      }}
-                    >
-                      {matchingArtifacts.length}
-                    </span>
-                  </button>
-                )
-              }
             />
           )}
         </div>
@@ -1085,15 +1104,17 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
               onClick={() => setIsArtifactsSidebarOpen(false)}
               title="Thu gọn khung cổ vật"
               style={{
-                background: 'rgba(255, 255, 255, 0.06)',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                borderRadius: 6,
-                width: 28,
-                height: 28,
+                background: 'rgba(255, 255, 255, 0.08)',
+                border: '1px solid rgba(255, 255, 255, 0.15)',
+                borderRadius: 8,
+                width: 32,
+                height: 32,
+                minWidth: 32,
+                minHeight: 32,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#94A3B8',
+                color: '#CBD5E1',
                 cursor: 'pointer',
                 transition: 'all 0.15s ease',
                 flexShrink: 0
@@ -1204,137 +1225,148 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
               </div>
             ) : (
               matchingArtifacts.map((art) => {
-                const thumb = getMediaUrl(art.thumbnailUrl || (art.images && art.images[0]));
+                const rawThumb = art.thumbnailUrl || (art.images && art.images[0]);
+                let thumb = getMediaUrl(rawThumb);
+                if (thumb && thumb.includes('cloudinary.com') && thumb.includes('/upload/')) {
+                  thumb = thumb.replace('/upload/', '/upload/f_auto,q_auto,w_200,c_limit/');
+                }
                 const has3D = Boolean(art.model3dUrl);
 
                 return (
                   <div
                     key={art.id}
                     className="client-tour-artifact-card"
-                    onClick={() => setActive3DArtifact(art)}
+                    onClick={() => {
+                      stopAudio();
+                      setActive3DArtifact(art);
+                    }}
                     style={{
-                      background: 'rgba(24, 30, 44, 0.75)',
-                      border: '1px solid rgba(212, 168, 106, 0.25)',
+                      background: 'rgba(20, 26, 38, 0.85)',
+                      border: '1px solid rgba(212, 168, 106, 0.22)',
                       borderRadius: 12,
-                      overflow: 'hidden',
+                      padding: '8px 12px',
                       cursor: 'pointer',
-                      transition: 'all 0.2s ease',
+                      transition: 'all 0.18s ease',
                       display: 'flex',
-                      flexDirection: 'column',
-                      boxShadow: '0 4px 16px rgba(0, 0, 0, 0.3)'
+                      alignItems: 'center',
+                      gap: 12,
+                      boxShadow: '0 4px 14px rgba(0, 0, 0, 0.35)',
+                      minHeight: 66,
+                      flexShrink: 0
                     }}
                     onMouseEnter={(e) => {
                       e.currentTarget.style.borderColor = '#D4A86A';
-                      e.currentTarget.style.transform = 'translateY(-2px)';
-                      e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.5), 0 0 16px rgba(212, 168, 106, 0.2)';
+                      e.currentTarget.style.transform = 'translateY(-1px)';
+                      e.currentTarget.style.background = 'rgba(26, 34, 50, 0.95)';
                     }}
                     onMouseLeave={(e) => {
-                      e.currentTarget.style.borderColor = 'rgba(212, 168, 106, 0.25)';
+                      e.currentTarget.style.borderColor = 'rgba(212, 168, 106, 0.22)';
                       e.currentTarget.style.transform = 'translateY(0)';
-                      e.currentTarget.style.boxShadow = '0 4px 16px rgba(0, 0, 0, 0.3)';
+                      e.currentTarget.style.background = 'rgba(20, 26, 38, 0.85)';
                     }}
                   >
-                    {/* Ảnh hiện vật */}
+                    {/* Ảnh thu nhỏ hiện vật ở góc trái */}
                     <div
                       style={{
-                        position: 'relative',
-                        height: 135,
-                        background: 'radial-gradient(circle at center, #1c2436 0%, #0c1018 100%)',
+                        width: 52,
+                        height: 52,
+                        minWidth: 52,
+                        borderRadius: 8,
+                        background: 'radial-gradient(circle at center, #1E2638 0%, #0F1420 100%)',
+                        border: '1px solid rgba(212, 168, 106, 0.25)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        padding: 10
+                        overflow: 'hidden',
+                        padding: 4,
+                        flexShrink: 0
                       }}
                     >
                       {thumb ? (
                         <img
                           src={thumb}
                           alt={art.name}
+                          loading="lazy"
+                          decoding="async"
                           style={{
                             maxHeight: '100%',
                             maxWidth: '100%',
                             objectFit: 'contain',
-                            filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.7))'
+                            filter: 'drop-shadow(0 3px 6px rgba(0,0,0,0.6))'
                           }}
                         />
                       ) : (
-                        <Box size={28} style={{ opacity: 0.4, color: '#94A3B8' }} />
+                        <Box size={22} style={{ opacity: 0.4, color: '#94A3B8' }} />
                       )}
+                    </div>
 
+                    {/* Tên và thông tin cổ vật ở bên trái, cỡ chữ vừa phải dễ nhận biết */}
+                    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span
+                          style={{
+                            fontSize: '10px',
+                            fontWeight: 700,
+                            color: '#D4A86A',
+                            textTransform: 'uppercase',
+                            letterSpacing: 0.3
+                          }}
+                        >
+                          {art.period || 'Di sản lịch sử'}
+                        </span>
+                        {art.code && (
+                          <span
+                            style={{
+                              fontSize: '9.5px',
+                              color: '#94A3B8',
+                              background: 'rgba(255, 255, 255, 0.06)',
+                              padding: '1px 5px',
+                              borderRadius: 3
+                            }}
+                          >
+                            {art.code}
+                          </span>
+                        )}
+                      </div>
+
+                      <div
+                        style={{
+                          fontSize: '13px',
+                          fontWeight: 600,
+                          color: '#F8FAFC',
+                          lineHeight: 1.35,
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis'
+                        }}
+                        title={art.name}
+                      >
+                        {art.name}
+                      </div>
+                    </div>
+
+                    {/* Huy hiệu 3D Scan & Icon mũi tên bên phải */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                       {has3D && (
                         <div
                           style={{
-                            position: 'absolute',
-                            top: 8,
-                            right: 8,
-                            background: 'rgba(10, 14, 22, 0.88)',
-                            border: '1px solid rgba(212, 168, 106, 0.55)',
+                            background: 'rgba(212, 168, 106, 0.16)',
+                            border: '1px solid rgba(212, 168, 106, 0.45)',
                             color: '#FDE68A',
                             fontSize: '10px',
                             fontWeight: 700,
                             padding: '2px 7px',
-                            borderRadius: 10,
-                            backdropFilter: 'blur(4px)',
+                            borderRadius: 8,
                             display: 'flex',
                             alignItems: 'center',
-                            gap: 4
+                            gap: 3
                           }}
                         >
                           <Sparkles size={10} style={{ color: '#D4A86A' }} />
                           <span>3D Scan</span>
                         </div>
                       )}
-                    </div>
-
-                    {/* Nội dung thông tin hiện vật */}
-                    <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                        <span style={{ fontSize: 10.5, color: '#D4A86A', fontWeight: 700, textTransform: 'uppercase' }}>
-                          {art.period || 'Di sản lịch sử'}
-                        </span>
-                        {art.code && (
-                          <span style={{ fontSize: 10, color: '#94A3B8', background: 'rgba(255,255,255,0.06)', padding: '1px 5px', borderRadius: 3 }}>
-                            {art.code}
-                          </span>
-                        )}
-                      </div>
-
-                      <div style={{ fontSize: '13px', fontWeight: 700, color: '#F8FAFC', lineHeight: 1.35 }}>
-                        {art.name}
-                      </div>
-
-                      {(art as any).description && (
-                        <div
-                          style={{
-                            fontSize: '11px',
-                            color: '#94A3B8',
-                            lineHeight: 1.45,
-                            display: '-webkit-box',
-                            WebkitLineClamp: 2,
-                            WebkitBoxOrient: 'vertical',
-                            overflow: 'hidden',
-                            margin: '2px 0 6px 0'
-                          }}
-                        >
-                          {(art as any).description}
-                        </div>
-                      )}
-
-                      <div
-                        style={{
-                          marginTop: 4,
-                          paddingTop: 8,
-                          borderTop: '1px solid rgba(255, 255, 255, 0.06)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between'
-                        }}
-                      >
-                        <span style={{ fontSize: '11px', color: '#D4A86A', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
-                          {has3D ? 'Chiêm ngưỡng 3D 360°' : 'Xem thông tin khảo cứu'}
-                          <ChevronRight size={12} />
-                        </span>
-                      </div>
+                      <ChevronRight size={14} style={{ color: '#94A3B8', opacity: 0.7 }} />
                     </div>
                   </div>
                 );
@@ -1399,7 +1431,7 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
             <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: 12, padding: '14px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                 <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#D4A86A', textTransform: 'uppercase' }}>
-                  {t('tour.introContent', 'Nội dung giới thiệu')} ({currentLang.toUpperCase()})
+                  {t('tour.introContent', 'Nội dung giới thiệu')} ({roomAudioLang.toUpperCase()})
                 </span>
                 <button
                   type="button"
@@ -1516,7 +1548,7 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
                   imageUrl={getMediaUrl(active3DArtifact.thumbnailUrl || (active3DArtifact.images && active3DArtifact.images[0])) || undefined}
                   artifactName={active3DArtifact.name}
                   artifactPeriod={active3DArtifact.period || active3DArtifact.category}
-                  audioNarrationUrl={active3DArtifact.audioNarrationUrl}
+                  audioNarrationUrl={active3DArtifact.audioNarrationUrl || (active3DArtifact.translations as any)?.vi?.audioNarrationUrl}
                   translations={active3DArtifact.translations}
                   height={isMobileScreen ? 320 : 480}
                 />
@@ -1615,14 +1647,27 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
             top: auto !important;
             width: 100% !important;
             max-width: 100% !important;
-            max-height: 72vh !important;
-            height: auto !important;
+            height: 72dvh !important;
+            max-height: 76dvh !important;
+            display: flex !important;
+            flex-direction: column !important;
+            overflow: hidden !important;
             border-radius: 20px 20px 0 0 !important;
             border-top: 1px solid rgba(212, 168, 106, 0.45) !important;
             border-left: none !important;
             box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.85) !important;
             z-index: 120 !important;
             animation: slideUpMobile 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+          }
+          .client-tour-artifacts-scrollable {
+            flex: 1 1 0% !important;
+            min-height: 0 !important;
+            height: auto !important;
+            overflow-y: auto !important;
+            -webkit-overflow-scrolling: touch !important;
+            touch-action: pan-y !important;
+            overscroll-behavior: contain !important;
+            padding-bottom: max(48px, calc(env(safe-area-inset-bottom, 20px) + 36px)) !important;
           }
           .client-tour-mobile-drag-handle {
             display: flex !important;
@@ -1653,7 +1698,8 @@ export const ClientTourView: React.FC<ClientTourViewProps> = ({
         }
         @media (max-width: 480px) {
           .client-tour-artifacts-sidebar {
-            max-height: 75vh !important;
+            height: 75dvh !important;
+            max-height: 78dvh !important;
           }
           .artifacts-btn-reopen-text {
             font-size: 11px !important;

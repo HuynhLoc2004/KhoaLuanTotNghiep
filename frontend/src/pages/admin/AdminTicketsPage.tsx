@@ -26,9 +26,18 @@ import { useToast } from '../../components/Toast';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Pagination } from '../../components/Pagination';
 import { AdminTicketScannerModal } from '../../components/admin/AdminTicketScannerModal';
+import { useSystemBranding } from '../../context/SystemBrandingContext';
+import { getSlotRealtimeStatus } from '../../utils/museumHours';
 
 export const AdminTicketsPage: React.FC = () => {
   const { showToast } = useToast();
+  const { branding } = useSystemBranding();
+  const [systemNow, setSystemNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setSystemNow(new Date()), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Tab con: 'tickets' | 'pricing' | 'orders'
   const [subTab, setSubTab] = useState<'tickets' | 'pricing' | 'orders'>('tickets');
@@ -279,11 +288,16 @@ export const AdminTicketsPage: React.FC = () => {
     }
 
     try {
+      const cleanBenefits = (editingType?.benefits || [])
+        .map((b) => String(b).trim())
+        .filter(Boolean);
+
       if (editingType?.id) {
         await api.updateAdminTicketType(editingType.id, {
           name: editingType.name!.trim(),
           price: Number(editingType.price) || 0,
           description: editingType.description?.trim() || '',
+          benefits: cleanBenefits,
           isActive: editingType.isActive !== false,
           displayOrder: Number(editingType.displayOrder) || 1
         });
@@ -294,6 +308,7 @@ export const AdminTicketsPage: React.FC = () => {
           name: editingType!.name!.trim(),
           price: Number(editingType!.price) || 0,
           description: editingType?.description?.trim() || '',
+          benefits: cleanBenefits,
           isActive: editingType?.isActive !== false,
           displayOrder: Number(editingType?.displayOrder) || (ticketTypes.length + 1)
         });
@@ -491,7 +506,7 @@ export const AdminTicketsPage: React.FC = () => {
     let dotColor = '#64748B';
     let text = 'Chờ xử lý';
     if (status === 'paid') {
-      dotColor = '#22C55E';
+      dotColor = '#4CAF50';
       text = 'Chưa sử dụng';
     } else if (status === 'used') {
       dotColor = '#64748B';
@@ -522,7 +537,7 @@ export const AdminTicketsPage: React.FC = () => {
     let dotColor = '#EAB308';
     let text = 'Chờ thanh toán';
     if (status === 'paid') {
-      dotColor = '#22C55E';
+      dotColor = '#4CAF50';
       text = 'Đã thanh toán';
     } else if (status === 'expired') {
       dotColor = '#64748B';
@@ -1043,7 +1058,16 @@ export const AdminTicketsPage: React.FC = () => {
                           {t.name}
                         </td>
                         <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 600, color: 'var(--text-main)' }}>
-                          {formatVND(t.price)}
+                          {t.price <= 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+                              <span>Miễn phí</span>
+                              <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)' }}>
+                                Không cần đặt trước
+                              </span>
+                            </div>
+                          ) : (
+                            formatVND(t.price)
+                          )}
                         </td>
                         <td style={{ padding: '10px 14px', color: 'var(--text-muted)', fontSize: 12 }}>
                           {t.description || '—'}
@@ -1055,7 +1079,7 @@ export const AdminTicketsPage: React.FC = () => {
                                 width: 6,
                                 height: 6,
                                 borderRadius: '50%',
-                                background: t.isActive ? '#22C55E' : '#64748B',
+                                background: t.isActive ? '#4CAF50' : '#64748B',
                                 display: 'inline-block'
                               }}
                             />
@@ -1214,20 +1238,26 @@ export const AdminTicketsPage: React.FC = () => {
                           {s.maxCapacity || 300} người
                         </td>
                         <td style={{ padding: '10px 14px' }}>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-                            <span
-                              style={{
-                                width: 6,
-                                height: 6,
-                                borderRadius: '50%',
-                                background: s.isActive ? '#22C55E' : '#64748B',
-                                display: 'inline-block'
-                              }}
-                            />
-                            <span style={{ color: 'var(--text-main)' }}>
-                              {s.isActive ? 'Đang mở cửa' : 'Tạm dừng'}
-                            </span>
-                          </div>
+                          {(() => {
+                            const slotStatus = getSlotRealtimeStatus(s, systemNow, branding.guideOpeningDays, branding.guideOpenDaysOfWeek, branding.guideClosedDates, timeSlots);
+                            const dotColor = slotStatus.isOpen ? '#4CAF50' : slotStatus.reason === 'disabled' ? '#64748B' : '#D9534F';
+                            return (
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                                <span
+                                  style={{
+                                    width: 6,
+                                    height: 6,
+                                    borderRadius: '50%',
+                                    background: dotColor,
+                                    display: 'inline-block'
+                                  }}
+                                />
+                                <span style={{ color: slotStatus.isOpen ? 'var(--text-main)' : dotColor }}>
+                                  {slotStatus.label}
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td style={{ padding: '10px 14px', textAlign: 'center' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -1497,7 +1527,7 @@ export const AdminTicketsPage: React.FC = () => {
                         <td style={{ padding: '11px 16px', fontSize: 12 }}>
                           <div style={{ color: 'var(--text-main)' }}>{formatDateTime(o.createdAt)}</div>
                           {o.paidAt && (
-                            <div style={{ color: '#22C55E', fontSize: 11 }}>
+                            <div style={{ color: '#4CAF50', fontSize: 11 }}>
                               Đã thanh toán: {formatDateTime(o.paidAt)}
                             </div>
                           )}
@@ -1665,23 +1695,23 @@ export const AdminTicketsPage: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL THÊM / SỬA LOẠI VÉ (CHUẨN ADMIN HERITAGE & RESPONSIVE TOÀN DIỆN) */}
+      {/* MODAL THÊM / SỬA LOẠI VÉ (CHUẨN ADMIN & RESPONSIVE MỌI MÀN HÌNH) */}
       {isTypeModalOpen && editingType && (
         <div
           className="admin-ticket-dialog-overlay"
           onClick={() => setIsTypeModalOpen(false)}
         >
           <div
-            className="admin-ticket-dialog-card"
+            className="admin-ticket-dialog-card admin-ticket-dialog-card--structured"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header Dialog */}
             <div className="admin-ticket-dialog-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
                 <div className="admin-ticket-dialog-icon">
-                  <Tag size={20} color="#D4AF37" />
+                  <Tag size={18} style={{ color: 'var(--text-muted, #94A3B8)' }} />
                 </div>
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <h3 className="admin-ticket-dialog-title">
                     {editingType.id ? 'Chỉnh sửa loại vé tham quan' : 'Thêm loại vé tham quan mới'}
                   </h3>
@@ -1700,8 +1730,12 @@ export const AdminTicketsPage: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSaveTicketType} noValidate>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <form
+              onSubmit={handleSaveTicketType}
+              noValidate
+              className="admin-ticket-dialog-form"
+            >
+              <div className="admin-ticket-dialog-body">
                 {/* Hàng 1: Mã loại vé & Thứ tự hiển thị (2 cột trên desktop) */}
                 <div className="admin-ticket-grid-2col">
                   <div>
@@ -1781,14 +1815,52 @@ export const AdminTicketsPage: React.FC = () => {
                   )}
                 </div>
 
-                {/* Hàng 3: Giá vé (có preview tiền tệ sống động) */}
+                {/* Hàng 3: Tùy chọn Miễn phí & Giá vé */}
+                <div
+                  className="admin-ticket-switch-card"
+                  onClick={() => {
+                    const currentlyFree = Number(editingType.price) === 0;
+                    setEditingType({
+                      ...editingType,
+                      price: currentlyFree ? 30000 : 0
+                    });
+                    if (typeErrors.price) setTypeErrors({ ...typeErrors, price: undefined });
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: '#F8FAFC' }}>
+                      Loại vé miễn phí (Không cần đặt trước trên web)
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 2 }}>
+                      {Number(editingType.price) === 0
+                        ? 'Khách vào cổng trực tiếp, không cần đặt vé trực tuyến'
+                        : 'Bật nếu loại vé này miễn phí (0 đ) và không cần đặt trước'}
+                    </div>
+                  </div>
+                  <div
+                    className={`admin-ticket-toggle ${Number(editingType.price) === 0 ? 'active' : ''}`}
+                  >
+                    <span className="admin-ticket-toggle-knob" />
+                  </div>
+                </div>
+
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
                     <label className="admin-ticket-label" style={{ marginBottom: 0 }}>
                       <span>Giá vé (VNĐ) <strong style={{ color: '#EF4444' }}>*</strong></span>
                     </label>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#D4AF37', background: 'rgba(212, 175, 55, 0.1)', padding: '2px 8px', borderRadius: 4, border: '1px solid rgba(212, 175, 55, 0.2)' }}>
-                      = {(Number(editingType.price) || 0).toLocaleString('vi-VN')} đ
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: Number(editingType.price) === 0 ? '#4CAF50' : 'var(--text-main, #E2E8F0)',
+                        background: Number(editingType.price) === 0 ? 'rgba(76, 175, 80, 0.1)' : 'var(--bg-subtle, rgba(255, 255, 255, 0.06))',
+                        padding: '2px 8px',
+                        borderRadius: 6,
+                        border: Number(editingType.price) === 0 ? '1px solid rgba(76, 175, 80, 0.25)' : '1px solid var(--border-color, rgba(255, 255, 255, 0.12))'
+                      }}
+                    >
+                      {Number(editingType.price) === 0 ? 'Miễn phí (0 đ)' : `= ${(Number(editingType.price) || 0).toLocaleString('vi-VN')} đ`}
                     </span>
                   </div>
                   <input
@@ -1823,6 +1895,29 @@ export const AdminTicketsPage: React.FC = () => {
                   />
                   <span className="admin-ticket-hint-text">
                     Ghi chú hiển thị trên giao diện đặt vé để khách chọn đúng đối tượng
+                  </span>
+                </div>
+
+                {/* Hàng 4b: Quyền lợi / Mô tả nổi bật (chỉnh sửa được trên Admin) */}
+                <div>
+                  <label className="admin-ticket-label">
+                    <span>Quyền lợi / Mô tả đi kèm (mỗi dòng 1 mục)</span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={(editingType.benefits || []).join('\n')}
+                    placeholder={'Tham quan toàn bộ gian phòng di sản 360°\nThuyết minh tự động qua mã QR\nTự do trải nghiệm sa bàn và hiện vật'}
+                    onChange={(e) =>
+                      setEditingType({
+                        ...editingType,
+                        benefits: e.target.value.split('\n')
+                      })
+                    }
+                    className="admin-ticket-input"
+                    style={{ resize: 'vertical', lineHeight: 1.5 }}
+                  />
+                  <span className="admin-ticket-hint-text">
+                    Mỗi dòng sẽ hiển thị thành một thẻ quyền lợi (✓ ...) bên dưới loại vé ở trang đặt vé
                   </span>
                 </div>
 
@@ -2133,9 +2228,9 @@ export const AdminTicketsPage: React.FC = () => {
         .admin-ticket-dialog-overlay {
           position: fixed;
           inset: 0;
-          background: rgba(4, 7, 13, 0.82);
-          backdrop-filter: blur(8px);
-          -webkit-backdrop-filter: blur(8px);
+          background: rgba(0, 0, 0, 0.58);
+          backdrop-filter: blur(4px);
+          -webkit-backdrop-filter: blur(4px);
           z-index: 1050;
           display: flex;
           align-items: center;
@@ -2147,23 +2242,64 @@ export const AdminTicketsPage: React.FC = () => {
 
         .admin-ticket-dialog-card {
           margin: auto;
-          background: #181512;
-          border: 1px solid rgba(212, 168, 106, 0.25);
-          border-radius: 14px;
-          box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(212, 168, 106, 0.15);
-          padding: 24px 28px;
+          background: var(--bg-surface, var(--bg-card, #18181b));
+          border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+          border-radius: var(--radius-md, 12px);
+          box-shadow: var(--shadow-lg, 0 20px 50px rgba(0, 0, 0, 0.5));
+          padding: 22px 24px;
           width: 100%;
-          max-width: 520px;
+          max-width: 540px;
           box-sizing: border-box;
           max-height: calc(100dvh - 32px);
           overflow-y: auto;
-          animation: adminModalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+          animation: adminModalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .admin-ticket-dialog-card--structured {
+          padding: 0;
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+          max-height: min(90dvh, 780px);
+        }
+
+        .admin-ticket-dialog-card--structured .admin-ticket-dialog-header {
+          padding: 16px 22px;
+          margin-bottom: 0;
+          background: var(--bg-card-header, rgba(255, 255, 255, 0.02));
+          flex-shrink: 0;
+        }
+
+        .admin-ticket-dialog-form {
+          display: flex;
+          flex-direction: column;
+          flex: 1 1 auto;
+          min-height: 0;
+          overflow: hidden;
+        }
+
+        .admin-ticket-dialog-body {
+          padding: 18px 22px;
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          overflow-y: auto;
+          flex: 1 1 auto;
+          min-height: 0;
+          -webkit-overflow-scrolling: touch;
+        }
+
+        .admin-ticket-dialog-card--structured .admin-ticket-dialog-footer {
+          padding: 14px 22px;
+          margin-top: 0;
+          background: var(--bg-card-header, rgba(255, 255, 255, 0.02));
+          flex-shrink: 0;
         }
 
         @keyframes adminModalPop {
           0% {
             opacity: 0;
-            transform: scale(0.96) translateY(8px);
+            transform: scale(0.97) translateY(6px);
           }
           100% {
             opacity: 1;
@@ -2175,17 +2311,18 @@ export const AdminTicketsPage: React.FC = () => {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          border-bottom: 1px solid rgba(212, 168, 106, 0.15);
+          gap: 12px;
+          border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
           padding-bottom: 16px;
-          margin-bottom: 20px;
+          margin-bottom: 18px;
         }
 
         .admin-ticket-dialog-icon {
-          width: 38px;
-          height: 38px;
-          border-radius: 10px;
-          background: rgba(212, 168, 106, 0.12);
-          border: 1px solid rgba(212, 168, 106, 0.25);
+          width: 36px;
+          height: 36px;
+          border-radius: 8px;
+          background: var(--bg-subtle, rgba(255, 255, 255, 0.05));
+          border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
           display: flex;
           align-items: center;
           justify-content: center;
@@ -2193,40 +2330,39 @@ export const AdminTicketsPage: React.FC = () => {
         }
 
         .admin-ticket-dialog-title {
-          font-size: 1.08rem;
-          font-weight: 700;
+          font-size: 1rem;
+          font-weight: 600;
           margin: 0;
-          color: #F8FAFC;
-          letter-spacing: -0.2px;
+          color: var(--text-main, #F8FAFC);
+          letter-spacing: -0.15px;
         }
 
         .admin-ticket-dialog-subtitle {
           font-size: 0.78rem;
-          color: #94A3B8;
-          margin: 3px 0 0 0;
+          color: var(--text-muted, #94A3B8);
+          margin: 2px 0 0 0;
           line-height: 1.4;
         }
 
         .admin-ticket-dialog-close {
-          background: rgba(255, 255, 255, 0.06);
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          color: #94A3B8;
+          background: transparent;
+          border: 1px solid transparent;
+          color: var(--text-muted, #94A3B8);
           cursor: pointer;
           padding: 0;
           width: 32px;
           height: 32px;
-          border-radius: 50%;
+          border-radius: 8px;
           display: flex;
           align-items: center;
           justify-content: center;
-          transition: all 0.2s ease;
+          transition: all 0.15s ease;
           flex-shrink: 0;
         }
 
         .admin-ticket-dialog-close:hover {
-          background: rgba(255, 255, 255, 0.12);
-          color: #FFF;
-          transform: scale(1.05);
+          background: var(--bg-subtle, rgba(255, 255, 255, 0.08));
+          color: var(--text-main, #FFF);
         }
 
         .admin-ticket-grid-2col {
@@ -2239,57 +2375,58 @@ export const AdminTicketsPage: React.FC = () => {
           display: flex;
           justify-content: space-between;
           align-items: center;
+          gap: 8px;
           font-size: 0.82rem;
-          font-weight: 600;
-          color: #CBD5E1;
+          font-weight: 500;
+          color: var(--text-main, #CBD5E1);
           margin-bottom: 6px;
         }
 
         .admin-ticket-pill-muted {
           font-size: 0.72rem;
-          background: rgba(255, 255, 255, 0.06);
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          color: #94A3B8;
+          background: var(--bg-subtle, rgba(255, 255, 255, 0.06));
+          border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+          color: var(--text-muted, #94A3B8);
           padding: 1px 6px;
           border-radius: 4px;
           font-weight: 500;
+          white-space: nowrap;
         }
 
         .admin-ticket-input {
           width: 100%;
-          padding: 10px 14px;
-          background: #0D111A;
-          border: 1px solid rgba(255, 255, 255, 0.12);
+          padding: 9px 12px;
+          background: var(--bg-subtle, rgba(255, 255, 255, 0.04));
+          border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
           border-radius: 8px;
-          color: #F8FAFC;
-          font-size: 0.88rem;
+          color: var(--text-main, #F8FAFC);
+          font-size: 0.86rem;
           box-sizing: border-box;
-          transition: all 0.2s ease;
+          transition: border-color 0.15s ease, box-shadow 0.15s ease;
         }
 
         .admin-ticket-input:focus {
-          border-color: #D4AF37;
+          border-color: rgba(255, 255, 255, 0.32);
           outline: none;
-          box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.15);
-          background: #101522;
+          box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08);
         }
 
         .admin-ticket-input.is-error {
           border-color: #EF4444;
-          box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
+          box-shadow: 0 0 0 2px rgba(217, 83, 79, 0.16);
         }
 
         .admin-ticket-error-text {
           font-size: 0.75rem;
-          color: #F87171;
+          color: #D9534F;
           display: block;
           margin-top: 4px;
           font-weight: 500;
         }
 
         .admin-ticket-hint-text {
-          font-size: 0.74rem;
-          color: #64748B;
+          font-size: 0.73rem;
+          color: var(--text-muted, #64748B);
           display: block;
           margin-top: 4px;
           line-height: 1.35;
@@ -2299,61 +2436,61 @@ export const AdminTicketsPage: React.FC = () => {
           font-size: 0.74rem;
           padding: 4px 10px;
           border-radius: 6px;
-          background: rgba(255, 255, 255, 0.05);
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          color: #CBD5E1;
+          background: var(--bg-subtle, rgba(255, 255, 255, 0.05));
+          border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+          color: var(--text-main, #CBD5E1);
           cursor: pointer;
-          transition: all 0.2s ease;
+          transition: all 0.15s ease;
         }
 
         .admin-ticket-preset-btn:hover {
-          background: rgba(212, 175, 55, 0.15);
-          border-color: rgba(212, 175, 55, 0.35);
-          color: #D4AF37;
+          background: rgba(255, 255, 255, 0.1);
+          border-color: rgba(255, 255, 255, 0.2);
         }
 
         .admin-ticket-switch-card {
-          background: rgba(255, 255, 255, 0.03);
-          border: 1px solid rgba(255, 255, 255, 0.08);
+          background: var(--bg-subtle, rgba(255, 255, 255, 0.03));
+          border: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
           border-radius: 10px;
-          padding: 12px 14px;
+          padding: 11px 14px;
           display: flex;
           align-items: center;
           justify-content: space-between;
+          gap: 12px;
           cursor: pointer;
           user-select: none;
-          transition: all 0.2s ease;
+          transition: border-color 0.15s ease, background-color 0.15s ease;
         }
 
         .admin-ticket-switch-card:hover {
           background: rgba(255, 255, 255, 0.05);
-          border-color: rgba(212, 175, 55, 0.3);
+          border-color: rgba(255, 255, 255, 0.16);
         }
 
         .admin-ticket-toggle {
-          width: 44px;
-          height: 24px;
-          border-radius: 12px;
+          width: 42px;
+          height: 22px;
+          border-radius: 11px;
           background: #334155;
           position: relative;
-          transition: background-color 0.25s ease;
+          transition: background-color 0.2s ease;
           flex-shrink: 0;
         }
 
         .admin-ticket-toggle.active {
-          background: #D4AF37;
+          background: #4CAF50;
         }
 
         .admin-ticket-toggle-knob {
-          width: 18px;
-          height: 18px;
+          width: 16px;
+          height: 16px;
           border-radius: 50%;
           background: #FFFFFF;
           position: absolute;
           top: 3px;
           left: 3px;
-          transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-          box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+          transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
         }
 
         .admin-ticket-toggle.active .admin-ticket-toggle-knob {
@@ -2364,21 +2501,21 @@ export const AdminTicketsPage: React.FC = () => {
           display: flex;
           justify-content: flex-end;
           gap: 10px;
-          margin-top: 22px;
-          border-top: 1px solid rgba(255, 255, 255, 0.08);
-          padding-top: 16px;
+          margin-top: 20px;
+          border-top: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+          padding-top: 14px;
         }
 
         .admin-ticket-btn-cancel {
-          background: rgba(255, 255, 255, 0.06);
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          color: #CBD5E1;
+          background: var(--bg-subtle, rgba(255, 255, 255, 0.06));
+          border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
+          color: var(--text-main, #CBD5E1);
           border-radius: 8px;
-          padding: 9px 18px;
-          font-size: 0.86rem;
+          padding: 9px 16px;
+          font-size: 0.85rem;
           font-weight: 500;
           cursor: pointer;
-          transition: all 0.2s ease;
+          transition: all 0.15s ease;
         }
 
         .admin-ticket-btn-cancel:hover {
@@ -2387,29 +2524,40 @@ export const AdminTicketsPage: React.FC = () => {
         }
 
         .admin-ticket-btn-submit {
-          background: linear-gradient(135deg, #D4AF37 0%, #C59F2D 100%);
-          border: none;
+          background: var(--c-gold, #C9A84C);
+          border: 1px solid var(--c-gold, #C9A84C);
           color: #0A0D14;
           border-radius: 8px;
-          padding: 9px 22px;
-          font-size: 0.86rem;
+          padding: 9px 20px;
+          font-size: 0.85rem;
           font-weight: 600;
           cursor: pointer;
-          box-shadow: 0 4px 14px rgba(212, 175, 55, 0.25);
-          transition: all 0.2s ease;
+          transition: background-color 0.15s ease;
         }
 
         .admin-ticket-btn-submit:hover {
-          background: linear-gradient(135deg, #E0BE4D 0%, #D4AF37 100%);
-          box-shadow: 0 6px 18px rgba(212, 175, 55, 0.4);
-          transform: translateY(-1px);
+          background: #B8963D;
+          border-color: #B8963D;
         }
 
-        @media (max-width: 540px) {
+        @media (max-width: 640px) {
+          .admin-ticket-dialog-overlay {
+            padding: 10px;
+          }
           .admin-ticket-dialog-card {
-            padding: 18px 16px;
-            border-radius: 14px;
+            padding: 16px;
+            border-radius: 12px;
             max-height: calc(100dvh - 20px);
+          }
+          .admin-ticket-dialog-card--structured {
+            padding: 0;
+            max-height: 94dvh;
+          }
+          .admin-ticket-dialog-card--structured .admin-ticket-dialog-header,
+          .admin-ticket-dialog-card--structured .admin-ticket-dialog-body,
+          .admin-ticket-dialog-card--structured .admin-ticket-dialog-footer {
+            padding-left: 16px;
+            padding-right: 16px;
           }
           .admin-ticket-grid-2col {
             grid-template-columns: 1fr;
@@ -2423,7 +2571,7 @@ export const AdminTicketsPage: React.FC = () => {
           .admin-ticket-btn-submit {
             width: 100%;
             text-align: center;
-            padding: 11px 16px;
+            padding: 10px 16px;
           }
         }
       `}</style>

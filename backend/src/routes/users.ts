@@ -6,6 +6,7 @@ import { authenticate, requireAdmin, AuthRequest } from './auth.js';
 import { pgPool } from '../db/postgres.js';
 import { pgUpsertUser } from '../db/syncEngine.js';
 import { cacheDel, cacheDelPattern } from '../services/redis.js';
+import { broadcastRealtimeEvent } from '../services/realtimeSync.js';
 
 export const usersRouter = Router();
 
@@ -328,9 +329,12 @@ usersRouter.put('/:id', async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng' });
     }
 
-    // Không cho phép tự khóa tài khoản chính mình
+    // Không cho phép tự khóa tài khoản chính mình hoặc khóa tài khoản Quản trị viên (Admin)
     if (req.user?.id === user._id.toString() && isActive === false) {
       return res.status(400).json({ success: false, message: 'Bạn không thể tự khóa tài khoản đang đăng nhập của chính mình.' });
+    }
+    if ((user.role === 'admin' || user.username === 'admin') && isActive === false) {
+      return res.status(400).json({ success: false, message: 'Không thể tạm khóa tài khoản Quản trị viên (Admin).' });
     }
 
     if (fullName !== undefined) user.fullName = fullName.trim();
@@ -368,6 +372,17 @@ usersRouter.put('/:id', async (req: AuthRequest, res: Response) => {
       cacheDelPattern('users:*'),
       cacheDelPattern('profile:*')
     ]);
+
+    try {
+      broadcastRealtimeEvent('users_updated', {
+        action: 'update',
+        userId: user._id.toString(),
+        pgId: (user as any).id || undefined,
+        email: user.email,
+        role: user.role,
+        isActive: user.isActive
+      });
+    } catch {}
 
     res.json({
       success: true,
@@ -407,6 +422,9 @@ usersRouter.patch('/:id/status', async (req: AuthRequest, res: Response) => {
     if (req.user?.id === user._id.toString()) {
       return res.status(400).json({ success: false, message: 'Bạn không thể tự đổi trạng thái tài khoản của chính mình.' });
     }
+    if ((user.role === 'admin' || user.username === 'admin') && user.isActive) {
+      return res.status(400).json({ success: false, message: 'Không thể tạm khóa tài khoản Quản trị viên (Admin).' });
+    }
 
     user.isActive = !user.isActive;
     await user.save();
@@ -421,6 +439,17 @@ usersRouter.patch('/:id/status', async (req: AuthRequest, res: Response) => {
       cacheDelPattern('users:*'),
       cacheDelPattern('profile:*')
     ]);
+
+    try {
+      broadcastRealtimeEvent('users_updated', {
+        action: 'status',
+        userId: user._id.toString(),
+        pgId: (user as any).id || undefined,
+        email: user.email,
+        role: user.role,
+        isActive: user.isActive
+      });
+    } catch {}
 
     res.json({
       success: true,
@@ -452,8 +481,8 @@ usersRouter.delete('/:id', async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ success: false, message: 'Không thể xóa tài khoản Quản trị viên bạn đang đăng nhập.' });
     }
 
-    if (user.username === 'admin') {
-      return res.status(400).json({ success: false, message: 'Không thể xóa tài khoản Quản trị viên tối cao mặc định của hệ thống.' });
+    if (user.role === 'admin' || user.username === 'admin') {
+      return res.status(400).json({ success: false, message: 'Không thể xóa tài khoản Quản trị viên (Admin).' });
     }
 
     await User.findByIdAndDelete(user._id);
@@ -464,6 +493,16 @@ usersRouter.delete('/:id', async (req: AuthRequest, res: Response) => {
     } catch (pgErr: any) {
       console.warn('[Users DELETE] Lỗi xóa trong PostgreSQL:', pgErr.message);
     }
+
+    try {
+      broadcastRealtimeEvent('users_updated', {
+        action: 'delete',
+        userId: user._id.toString(),
+        pgId: (user as any).id || undefined,
+        email: user.email,
+        isActive: false
+      });
+    } catch {}
 
     // Xóa sạch cache người dùng trong Redis
     await Promise.all([

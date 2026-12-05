@@ -212,8 +212,8 @@ export const AdminUsersPage: React.FC = () => {
       errors.fullName = 'Họ và tên phải có tối thiểu 2 ký tự';
     } else if (trimmedName.length > 70) {
       errors.fullName = 'Họ và tên không được vượt quá 70 ký tự';
-    } else if (!/^[\p{L}\s'.-]+$/u.test(trimmedName)) {
-      errors.fullName = 'Họ và tên chỉ được chứa chữ cái và khoảng trắng hợp lệ';
+    } else if (!/^[\p{L}\p{N}\s'._-]+$/u.test(trimmedName)) {
+      errors.fullName = 'Họ và tên chỉ được chứa chữ cái, chữ số và khoảng trắng hợp lệ';
     }
 
     // 2. Email
@@ -713,9 +713,10 @@ export const AdminUsersPage: React.FC = () => {
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
+                            disabled={(u.role === 'admin' || u.username === 'admin') && u.isActive}
                             onClick={() => setToggleStatusTarget(u)}
-                            title={u.isActive ? 'Tạm khóa tài khoản' : 'Kích hoạt tài khoản'}
-                            style={{ padding: '4px 8px' }}
+                            title={(u.role === 'admin' || u.username === 'admin') && u.isActive ? 'Tài khoản Quản trị viên (Admin) được bảo vệ, không thể khóa' : u.isActive ? 'Tạm khóa tài khoản' : 'Kích hoạt tài khoản'}
+                            style={{ padding: '4px 8px', opacity: (u.role === 'admin' || u.username === 'admin') && u.isActive ? 0.45 : 1 }}
                           >
                             {u.isActive ? <Lock size={13} /> : <Unlock size={13} />}
                           </button>
@@ -830,9 +831,10 @@ export const AdminUsersPage: React.FC = () => {
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
+                      disabled={(u.role === 'admin' || u.username === 'admin') && u.isActive}
                       onClick={() => setToggleStatusTarget(u)}
-                      title={u.isActive ? 'Tạm khóa tài khoản' : 'Kích hoạt tài khoản'}
-                      style={{ padding: '6px 10px' }}
+                      title={(u.role === 'admin' || u.username === 'admin') && u.isActive ? 'Tài khoản Quản trị viên (Admin) được bảo vệ, không thể khóa' : u.isActive ? 'Tạm khóa tài khoản' : 'Kích hoạt tài khoản'}
+                      style={{ padding: '6px 10px', opacity: (u.role === 'admin' || u.username === 'admin') && u.isActive ? 0.45 : 1 }}
                     >
                       {u.isActive ? <Lock size={13} /> : <Unlock size={13} />}
                     </button>
@@ -1197,7 +1199,14 @@ export const AdminUsersPage: React.FC = () => {
                     <select
                       className="form-control"
                       value={formData.role}
-                      onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                      onChange={(e) => {
+                        const nextRole = e.target.value;
+                        setFormData({
+                          ...formData,
+                          role: nextRole,
+                          isActive: nextRole === 'admin' ? true : formData.isActive
+                        });
+                      }}
                     >
                       <option value="client">Khách tham quan</option>
                       <option value="staff">Nhân viên bảo tàng</option>
@@ -1209,11 +1218,12 @@ export const AdminUsersPage: React.FC = () => {
                     <label className="form-label">Trạng thái</label>
                     <select
                       className="form-control"
-                      value={formData.isActive ? 'active' : 'locked'}
+                      disabled={formData.role === 'admin'}
+                      value={formData.role === 'admin' ? 'active' : (formData.isActive ? 'active' : 'locked')}
                       onChange={(e) => setFormData({ ...formData, isActive: e.target.value === 'active' })}
                     >
                       <option value="active">Đang hoạt động</option>
-                      <option value="locked">Tạm khóa tài khoản</option>
+                      <option value="locked" disabled={formData.role === 'admin'}>Tạm khóa tài khoản</option>
                     </select>
                   </div>
                 </div>

@@ -32,7 +32,7 @@ const TRELLIS_SCRIPT = (() => {
 })();
 
 /** Timeout tối đa chờ TRELLIS (ms) - 5 phút vì HF Spaces có thể warm-up lâu */
-const TRELLIS_TIMEOUT_MS = parseInt(process.env.TRELLIS_TIMEOUT_MS || '300000', 10);
+const TRELLIS_TIMEOUT_MS = parseInt(process.env.TRELLIS_TIMEOUT_MS || '480000', 10);
 
 /**
  * Lấy HuggingFace Access Token từ biến môi trường ACCCESS_TOKEN_HUGE_SPACE.
@@ -82,12 +82,12 @@ export async function acquireUser3DLock(userId: string, ttlSeconds = 300): Promi
   const cleanId = (userId || 'anonymous').trim();
   const lockKey = `lock:3d_user:${cleanId}`;
 
-  if (redisClient) {
+  if (redisClient && (redisClient as any).status === 'ready') {
     try {
       const result = await (redisClient as any).set(lockKey, '1', 'EX', ttlSeconds, 'NX');
       return result === 'OK';
     } catch (err: any) {
-      console.warn('[TRELLIS Lock] Redis Mutex Lock warning:', err.message);
+      // Bỏ qua lỗi kết nối redis đóng để không spam log
     }
   }
 
@@ -104,7 +104,7 @@ export async function releaseUser3DLock(userId: string): Promise<void> {
   const cleanId = (userId || 'anonymous').trim();
   const lockKey = `lock:3d_user:${cleanId}`;
   memoryUserLocks.delete(lockKey);
-  if (redisClient) {
+  if (redisClient && (redisClient as any).status === 'ready') {
     try { await (redisClient as any).del(lockKey); } catch {}
   }
 }

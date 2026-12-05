@@ -7,6 +7,7 @@ import { sendToRabbitMQ, consumeRabbitMQ, QUEUES } from './rabbitmq.js';
 import { PanoramaModel } from '../models/Panorama.js';
 import { cacheDel } from './redis.js';
 import { broadcastRealtimeEvent } from './realtimeSync.js';
+import { logBenchmark } from '../utils/benchmarkLogger.js';
 
 export interface StreamFrame {
   index: number;
@@ -366,10 +367,17 @@ export async function processSessionStitching(sessionId: string): Promise<void> 
     ];
 
     console.log(`[Realtime Stitch Worker] Bắt đầu ghép ${actualProcessPaths.length} ảnh cho session ${sessionId}...`);
+    const stitchStartMs = Date.now();
+    let stdoutData = '';
 
     await new Promise<void>((resolve, reject) => {
       const pyProcess = spawn(PYTHON_PATH, args);
       let stderrData = '';
+
+      pyProcess.stdout.on('data', (d) => {
+        const chunk = d.toString();
+        stdoutData += chunk;
+      });
 
       pyProcess.stderr.on('data', (d) => {
         stderrData += d.toString();
@@ -399,6 +407,35 @@ export async function processSessionStitching(sessionId: string): Promise<void> 
       pyProcess.on('error', (err) => {
         reject(err);
       });
+    });
+
+    const stitchDurationMs = Date.now() - stitchStartMs;
+    let pyWidth: number | string = 2560;
+    let pyHeight: number | string = 1280;
+    let pyEngine = 'sequential_cylindrical_sift';
+    try {
+      const parsed = JSON.parse(stdoutData.trim());
+      if (parsed?.width) pyWidth = parsed.width;
+      if (parsed?.height) pyHeight = parsed.height;
+      if (parsed?.engine) pyEngine = parsed.engine;
+      if (parsed?.message) {
+        console.log(`[Realtime Stitcher Python]: ${parsed.message} (${pyWidth}x${pyHeight}, ${parsed.processingTimeSec ?? (stitchDurationMs / 1000).toFixed(2)}s)`);
+      }
+    } catch (_) {
+      if (stdoutData.trim()) console.log(`[Realtime Stitcher Python]: ${stdoutData.trim()}`);
+    }
+
+    const stats = fs.existsSync(outputPath) ? fs.statSync(outputPath) : null;
+    await logBenchmark({
+      module: 'STITCHING',
+      action: 'BENCHMARK_360_REALTIME_SCAN',
+      label: `Quét phòng trực tiếp 360° (${outFilename})`,
+      engineOrMethod: `Direct Live Room Scan (${actualProcessPaths.length} góc, ${pyEngine})`,
+      durationMs: stitchDurationMs,
+      resolutionOrMesh: `${pyWidth} × ${pyHeight} px`,
+      sizeBytes: stats ? stats.size : 0,
+      inputCount: actualProcessPaths.length,
+      extra: { sessionId },
     });
 
     session.progress = 75;

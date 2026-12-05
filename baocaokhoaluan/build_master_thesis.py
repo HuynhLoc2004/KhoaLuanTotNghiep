@@ -271,12 +271,70 @@ def add_figure_placeholder(doc, fig_id, fig_title, description, width_cm=15.0, h
     Neu la anh chup man hinh giao dien thuc te chua co, se tao khung cho trang nha.
     """
     import glob
-    diagrams_dir = os.path.join(os.path.dirname(__file__), "assets", "diagrams")
+    assets_dir = os.path.join(os.path.dirname(__file__), "assets")
+    diagrams_dir = os.path.join(assets_dir, "diagrams")
     normalized_id = str(fig_id).replace('.', '_')
-    matching_files = glob.glob(os.path.join(diagrams_dir, f"hinh_{normalized_id}_*.png"))
     
-    if matching_files and os.path.exists(matching_files[0]):
-        img_path = matching_files[0]
+    priority_map = {
+        "1.1": "hinh_1_1_mindmap.png",
+        "2.1": "hinh_2_1_he_toa_do_cau.png",
+        "2.2": "hinh_2_2_cylindrical_warping.png",
+        "2.3": "hinh_2_3_dog_sift.png",
+        "2.4": "hinh_2_4_ransac.png",
+        "2.5": "hinh_2_5_seam_blending.png",
+        "2.6": "hinh_2_6_texture_mapping.png",
+        "2.7": "hinh_2_7_dijkstra.png",
+        "2.8": "hinh_2_8_photogrammetry.png",
+        "2.9": "hinh_2_9_architecture_3tier.png",
+        "2.10": "hinh_2_10_jwt_auth.png",
+        "2.11": "hinh_2_11_payos_flow.png",
+        "2.12": "hinh_2_12_qr_validation.png",
+        "2.13": "hinh_2_13_docker_compose.png",
+        "2.14": "hinh_2_14_grafana_architecture.png",
+        "3.1": "hinh_3_1_so_do_mat_bang_18_phong.png",
+        "3.5": "hinh_3_5_so_do_use_case.png",
+        "3.6": "hinh_3_6_activity_booking_ticket_lifecycle.png",
+        "3.7": "hinh_3_7_activity_ticket_validation.png",
+        "3.8": "hinh_3_8_sequence_tour_hotspot.png",
+        "3.9": "hinh_3_9_grafana_sequence.png",
+        "3.10": "hinh_3_10_translation_flow.png",
+        "3.11": "hinh_3_11_voice_tts_storage_pipeline.png",
+        "3.12": "hinh_3_12_excel_export_flow.png",
+        "3.13": "hinh_3_13_qr_exhibition_activity.png",
+        "4.1": "hinh_4_1_cicd_pipeline.png",
+        "4.3": "hinh_4_3_panorama_4inputs.png",
+        "4.5": "hinh_4_5_artifact_2engines.png",
+        "4.7": "hinh_4_7_dijkstra_flow.png",
+        "4.8": "hinh_4_8_payment_ticket_flow.png",
+        "4.37": "hinh_4_37_response_time.png",
+        "4.38": "hinh_4_38_throughput.png",
+        "4.39": "hinh_4_39_error_rate.png",
+        "4.40": "hinh_4_40_lighthouse.png"
+    }
+
+    # Neu la anh chup man hinh giao dien thuc te (bat dau bang 'Giao diện' hoac 'Ảnh chụp'),
+    # bat buoc giu khung cho de tac gia chu dong chup va cap nhat sau theo yeu cau.
+    is_ui_screenshot = str(fig_title).strip().lower().startswith("giao diện") or str(fig_title).strip().lower().startswith("ảnh chụp")
+    if is_ui_screenshot:
+        img_path = None
+    else:
+        img_path = None
+        if str(fig_id) in priority_map:
+            fname = priority_map[str(fig_id)]
+            for d in [assets_dir, diagrams_dir]:
+                candidate = os.path.join(d, fname)
+                if os.path.exists(candidate):
+                    img_path = candidate
+                    break
+
+        if not img_path:
+            for d in [assets_dir, diagrams_dir]:
+                matching = glob.glob(os.path.join(d, f"hinh_{normalized_id}_*.png"))
+                if matching and os.path.exists(matching[0]):
+                    img_path = matching[0]
+                    break
+
+    if img_path:
         p_img = doc.add_paragraph()
         format_paragraph(p_img, space_before=6, space_after=2, line_spacing=1.0, align=WD_ALIGN_PARAGRAPH.CENTER, first_indent=0.0)
         p_img.paragraph_format.keep_with_next = True

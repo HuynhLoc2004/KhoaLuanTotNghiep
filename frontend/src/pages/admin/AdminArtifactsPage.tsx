@@ -107,7 +107,7 @@ export const AdminArtifactsPage: React.FC = () => {
   const [isProcessing3D, setIsProcessing3D] = useState(false);
   const [autoGenerate3D, setAutoGenerate3D] = useState(true);
   const [reconstructionMode, setReconstructionMode] = useState<'single' | 'front_back' | 'multiview'>('multiview');
-  const [aiEngine, setAiEngine] = useState<'trellis' | 'local'>('local');
+  const [aiEngine, setAiEngine] = useState<'trellis' | 'local'>('trellis');
 
   // Multilingual Voice AI Drawer / Modal
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
@@ -945,7 +945,7 @@ export const AdminArtifactsPage: React.FC = () => {
       if (res.cached) {
         showToast('Mô hình 3D đã sẵn sàng từ bộ nhớ đệm (Cache)', 'success');
       } else {
-        showToast('Đang tiến hành số hóa mô hình 3D trong tiến trình nền...', 'info');
+        showToast('Đã đưa hiện vật vào hàng đợi số hóa 3D thành công! Tiến trình sẽ tự động xử lý tuần tự trên GPU.', 'info');
       }
 
       setIsGenerateModalOpen(false);

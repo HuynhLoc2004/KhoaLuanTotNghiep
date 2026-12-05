@@ -15,19 +15,16 @@ let isRedisConnected = false;
 try {
   redisClient = new Redis(REDIS_URI, {
     maxRetriesPerRequest: 2,
+    connectTimeout: 5000,
     retryStrategy: (times) => {
-      if (times > 5) return null; // ngừng retry nếu không có Redis để không spam log
-      return Math.min(times * 1000, 3000);
-    },
-    lazyConnect: true
+      if (times > 15) return null; // ngừng retry nếu không có Redis để không spam log
+      return Math.min(times * 500, 3000);
+    }
   });
 
-  redisClient.connect().then(() => {
+  redisClient.on('ready', () => {
     isRedisConnected = true;
     console.log('[Redis] Đã kết nối thành công tới Redis Caching & Queue Service!');
-  }).catch((err) => {
-    console.warn('[Redis Warning] Không thể kết nối tới Redis:', err.message);
-    isRedisConnected = false;
   });
 
   redisClient.on('error', (err) => {
@@ -37,8 +34,8 @@ try {
     isRedisConnected = false;
   });
 
-  redisClient.on('connect', () => {
-    isRedisConnected = true;
+  redisClient.on('close', () => {
+    isRedisConnected = false;
   });
 } catch (initErr: any) {
   console.warn('[Redis Init Warning]:', initErr.message);
@@ -236,6 +233,40 @@ export const isTokenRevokedInRedis = async (token: string): Promise<boolean> => 
   try {
     const exists = await redisClient.exists(`revoked_jwt:${token}`);
     return exists === 1;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Quản lý Refresh Token trong Redis (Hỗ trợ Token Rotation & Thu hồi tức thì)
+ */
+export const storeRefreshTokenInRedis = async (userId: string, jti: string, ttlSeconds: number = 7 * 86400): Promise<boolean> => {
+  return await cacheSet(`refresh_token:${userId}:${jti}`, { active: true, createdAt: new Date().toISOString() }, ttlSeconds);
+};
+
+export const isRefreshTokenValidInRedis = async (userId: string, jti: string): Promise<boolean> => {
+  if (!redisClient || !isRedisConnected) return true; // Fallback nếu Redis tạm ngắt kết nối
+  try {
+    const exists = await redisClient.exists(`refresh_token:${userId}:${jti}`);
+    return exists === 1;
+  } catch {
+    return true;
+  }
+};
+
+export const revokeRefreshTokenInRedis = async (userId: string, jti: string): Promise<boolean> => {
+  return await cacheDel(`refresh_token:${userId}:${jti}`);
+};
+
+export const revokeAllRefreshTokensForUser = async (userId: string): Promise<boolean> => {
+  if (!redisClient || !isRedisConnected) return false;
+  try {
+    const keys = await redisClient.keys(`refresh_token:${userId}:*`);
+    if (keys && keys.length > 0) {
+      await redisClient.del(...keys);
+    }
+    return true;
   } catch {
     return false;
   }

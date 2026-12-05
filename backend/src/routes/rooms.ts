@@ -63,8 +63,11 @@ roomsRouter.get('/', async (req: Request, res: Response) => {
                r.ai_voice_lang as "aiVoiceLang", r.qr_scan_count as "qrScanCount",
                r.scenes_count as "scenesCount", r.translations, r.topic_id as "topicId",
                r.audio_url as "audioUrl",
-               COALESCE(
-                 json_agg(
+               COALESCE(art.cnt, 0)::int as "artifactCount",
+               COALESCE(hs.hotspots, '[]'::json) as hotspots
+        FROM rooms r
+        LEFT JOIN LATERAL (
+          SELECT json_agg(
                    json_build_object(
                      'id', h.id,
                      'type', h.type,
@@ -75,11 +78,15 @@ roomsRouter.get('/', async (req: Request, res: Response) => {
                      'pitch', h.pitch,
                      'yaw', h.yaw
                    )
-                 ) FILTER (WHERE h.id IS NOT NULL), '[]'
-               ) as hotspots
-        FROM rooms r
-        LEFT JOIN hotspots h ON r.id = h.room_id
-        GROUP BY r.id
+                 ) as hotspots
+          FROM hotspots h
+          WHERE h.room_id = r.id
+        ) hs ON true
+        LEFT JOIN LATERAL (
+          SELECT COUNT(*)::int as cnt
+          FROM artifacts a
+          WHERE a.room_id = r.id OR (a.room_code = r.code AND a.room_code IS NOT NULL)
+        ) art ON true
         ORDER BY r.order_index ASC, r.created_at ASC;
       `);
 
@@ -92,7 +99,23 @@ roomsRouter.get('/', async (req: Request, res: Response) => {
 
     // 2. Fallback sang MongoDB nếu PostgreSQL chưa có bản ghi nào
     if (rooms.length === 0) {
-      rooms = await RoomModel.find({}).sort({ orderIndex: 1 }).lean();
+      const rawRooms = await RoomModel.find({}).sort({ orderIndex: 1 }).lean();
+      try {
+        const artifactCounts = await ArtifactModel.aggregate([
+          { $match: { $or: [{ roomId: { $exists: true, $ne: '' } }, { roomCode: { $exists: true, $ne: '' } }] } },
+          { $group: { _id: { $ifNull: ['$roomId', '$roomCode'] }, count: { $sum: 1 } } }
+        ]);
+        const countMap: Record<string, number> = {};
+        artifactCounts.forEach((ac: any) => {
+          if (ac._id) countMap[String(ac._id)] = ac.count;
+        });
+        rooms = rawRooms.map((r: any) => ({
+          ...r,
+          artifactCount: countMap[r.id] || countMap[r.code] || 0
+        }));
+      } catch {
+        rooms = rawRooms.map((r: any) => ({ ...r, artifactCount: 0 }));
+      }
     }
 
     if (rooms.length > 0) {
@@ -242,7 +265,49 @@ roomsRouter.put('/:id', async (req: Request, res: Response) => {
     const query = mongoose.isValidObjectId(id)
       ? { $or: [{ id }, { _id: id }, { code: id }] }
       : { $or: [{ id }, { code: id }] };
-    const room = await RoomModel.findOne(query);
+    let room = await RoomModel.findOne(query);
+    if (!room) {
+      // Fallback: tìm trong PostgreSQL Primary và tự động đồng bộ sang MongoDB Mirror nếu thiếu
+      const pgRes = await pgPool.query(
+        `SELECT * FROM rooms WHERE id = $1 OR code = $1 LIMIT 1;`,
+        [id]
+      ).catch(() => ({ rows: [] as any[] }));
+      const pgRow = pgRes.rows[0];
+      if (pgRow) {
+        const hsRes = await pgPool.query(`SELECT * FROM hotspots WHERE room_id = $1;`, [pgRow.id]).catch(() => ({ rows: [] as any[] }));
+        room = new RoomModel({
+          id: pgRow.id,
+          code: pgRow.code,
+          name: pgRow.name,
+          period: pgRow.period,
+          category: pgRow.category,
+          description: pgRow.description || '',
+          panoramaUrl: pgRow.panorama_url,
+          thumbnailUrl: pgRow.thumbnail_url,
+          initialView: pgRow.initial_view || { pitch: 0, yaw: 0, fov: 90 },
+          orderIndex: pgRow.order_index ?? 1,
+          active: pgRow.active ?? true,
+          aiVoiceEnabled: pgRow.ai_voice_enabled ?? false,
+          aiKnowledgePrompt: pgRow.ai_knowledge_prompt || '',
+          aiScript: pgRow.ai_script || '',
+          aiVoiceLang: pgRow.ai_voice_lang || 'vi-south',
+          qrScanCount: pgRow.qr_scan_count ?? 0,
+          scenesCount: pgRow.scenes_count ?? 1,
+          audioUrl: pgRow.audio_url || '',
+          translations: pgRow.translations || {},
+          hotspots: (hsRes.rows || []).map((h: any) => ({
+            id: h.id,
+            type: h.type,
+            title: h.title,
+            description: h.description || '',
+            targetRoomId: h.target_room_id,
+            artifactId: h.artifact_id,
+            pitch: h.pitch,
+            yaw: h.yaw
+          }))
+        });
+      }
+    }
     if (!room) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy gian phòng' });
     }

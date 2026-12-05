@@ -268,12 +268,30 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
     };
   }, [selectedTicket]);
 
-  // Phân loại trạng thái vé theo ngày và trạng thái CSDL
-  const todayTimestamp = new Date().setHours(0, 0, 0, 0);
+  // Phân loại trạng thái vé theo ngày (chuẩn giờ địa phương) và khung giờ
+  const nowDate = new Date();
+  const todayLocalStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
+  const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
 
   const getTicketStatusInfo = (t: UserTicket) => {
-    const ticketDate = new Date(t.visitDate).setHours(0, 0, 0, 0);
-    const isPast = ticketDate < todayTimestamp;
+    const rawDateStr = String(t.visitDate || '').slice(0, 10);
+    let isPast = false;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawDateStr)) {
+      if (rawDateStr < todayLocalStr) {
+        isPast = true;
+      } else if (rawDateStr === todayLocalStr && t.timeSlot) {
+        const m = String(t.timeSlot).match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/);
+        if (m) {
+          const [ch, cm] = m[2].split(':').map(Number);
+          if (!isNaN(ch) && !isNaN(cm) && nowMinutes > ch * 60 + cm) {
+            isPast = true;
+          }
+        }
+      }
+    } else {
+      const todayTs = new Date().setHours(0, 0, 0, 0);
+      isPast = new Date(t.visitDate).setHours(0, 0, 0, 0) < todayTs;
+    }
 
     if (t.status === 'cancelled') {
       return { label: 'Đã hủy', isDimmed: true, state: 'cancelled', color: '#EF4444' };

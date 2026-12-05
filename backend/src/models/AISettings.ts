@@ -135,6 +135,22 @@ export async function saveAISettings(data: Partial<IAISettingsData>, updatedBy =
   const updated = (updatedDoc || payload) as IAISettingsData;
 
   try {
+    await pgPool.query(`
+      CREATE TABLE IF NOT EXISTS ai_settings (
+        id TEXT PRIMARY KEY,
+        is_active BOOLEAN DEFAULT true,
+        provider TEXT DEFAULT 'gemini',
+        model_name TEXT DEFAULT 'gemini-2.5-flash',
+        api_key TEXT DEFAULT '',
+        temperature DOUBLE PRECISION DEFAULT 0.4,
+        system_prompt TEXT DEFAULT '',
+        max_tokens INTEGER DEFAULT 1024,
+        anti_spam_cooldown_sec INTEGER DEFAULT 3,
+        max_requests_per_minute INTEGER DEFAULT 15,
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_by TEXT DEFAULT 'Admin'
+      )
+    `);
     await pgPool.query(
       `
       INSERT INTO ai_settings (id, is_active, provider, model_name, api_key, temperature, system_prompt, max_tokens, anti_spam_cooldown_sec, max_requests_per_minute, updated_at, updated_by)

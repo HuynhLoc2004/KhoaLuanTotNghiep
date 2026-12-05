@@ -11,7 +11,8 @@ import {
   Filter,
   ChevronDown,
   Check,
-  RotateCcw
+  RotateCcw,
+  X
 } from 'lucide-react';
 import { API_ROOT, resolveMediaUrl } from '../../services/api';
 import { useClientTranslation } from '../../context/ClientTranslationContext';
@@ -45,7 +46,15 @@ export const ClientRoomsPage: React.FC<ClientRoomsPageProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPeriod, setSelectedPeriod] = useState<string>('all');
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
+  const [isMobileScreen, setIsMobileScreen] = useState(() => typeof window !== 'undefined' ? window.innerWidth < 768 : false);
   const filterDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Theo dõi kích thước màn hình để hiển thị Drawer vuốt ra mượt mà trên mobile
+  useEffect(() => {
+    const handleResize = () => setIsMobileScreen(window.innerWidth < 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   // Phân trang chuẩn Dashboard (6 - 9 - 12 - 18 - 24)
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -56,16 +65,17 @@ export const ClientRoomsPage: React.FC<ClientRoomsPageProps> = ({
     setCurrentPage(1);
   }, [searchQuery, selectedPeriod]);
 
-  // Đóng dropdown bộ lọc khi click ra ngoài
+  // Đóng dropdown bộ lọc khi click ra ngoài (chỉ áp dụng cho Desktop, Mobile có Backdrop riêng)
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
+      if (isMobileScreen) return; // Trên mobile đã có Backdrop riêng quản lý đóng mở
       if (filterDropdownRef.current && !filterDropdownRef.current.contains(e.target as Node)) {
         setIsFilterDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  }, [isMobileScreen]);
 
   const sanitizeMuseumText = (text: string): string => {
     if (!text) return '';
@@ -144,13 +154,98 @@ export const ClientRoomsPage: React.FC<ClientRoomsPageProps> = ({
   const getRoomThumb = (room: MuseumRoom) => {
     const raw = room.thumbnailUrl || room.panoramaUrl;
     if (!raw) return '';
-    return resolveMediaUrl(raw);
+    const resolved = resolveMediaUrl(raw);
+    if (resolved && resolved.includes('cloudinary.com') && resolved.includes('/upload/')) {
+      return resolved.replace('/upload/', '/upload/f_auto,q_auto,w_600,c_fill,ar_16:9/');
+    }
+    return resolved;
   };
 
   const currentFilterLabel =
     selectedPeriod === 'all'
       ? `${t('common.all', 'Tất cả thời kỳ')} (${rooms.length})`
       : selectedPeriod;
+
+  // Danh sách các mục thời kỳ / chuyên đề để lọc
+  const renderFilterOptions = () => (
+    <>
+      {/* Option: Tất cả */}
+      <button
+        type="button"
+        onClick={() => {
+          setSelectedPeriod('all');
+          setIsFilterDropdownOpen(false);
+        }}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          width: '100%',
+          padding: '10px 14px',
+          borderRadius: 10,
+          border: selectedPeriod === 'all' ? '1px solid rgba(212, 168, 106, 0.45)' : '1px solid transparent',
+          background: selectedPeriod === 'all' ? 'linear-gradient(90deg, rgba(212, 168, 106, 0.18) 0%, rgba(212, 168, 106, 0.08) 100%)' : 'transparent',
+          color: selectedPeriod === 'all' ? '#F59E0B' : '#E2E8F0',
+          fontSize: '13px',
+          fontWeight: selectedPeriod === 'all' ? 600 : 400,
+          cursor: 'pointer',
+          textAlign: 'left',
+          transition: 'all 0.15s ease'
+        }}
+      >
+        <span style={{ fontWeight: selectedPeriod === 'all' ? 600 : 500 }}>{t('common.all', 'Tất cả')}</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: 12, background: 'rgba(212, 168, 106, 0.15)', color: '#D4A86A', fontWeight: 600 }}>
+            {rooms.reduce((acc, r) => acc + ((r as any).artifactCount || 0), 0) || rooms.length} hiện vật
+          </span>
+          {selectedPeriod === 'all' && <Check size={14} style={{ color: '#D4A86A' }} />}
+        </span>
+      </button>
+
+      {/* Options từng thời kỳ */}
+      {periods.map((p) => {
+        const isSelected = selectedPeriod === p;
+        const matchingRooms = rooms.filter((r) => sanitizeMuseumText((r as any).period || r.category || '') === p);
+        const countArtifacts = matchingRooms.reduce((acc, r) => acc + ((r as any).artifactCount || 0), 0);
+        return (
+          <button
+            key={p}
+            type="button"
+            onClick={() => {
+              setSelectedPeriod(p);
+              setIsFilterDropdownOpen(false);
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              width: '100%',
+              padding: '10px 14px',
+              borderRadius: 10,
+              border: isSelected ? '1px solid rgba(212, 168, 106, 0.45)' : '1px solid transparent',
+              background: isSelected ? 'linear-gradient(90deg, rgba(212, 168, 106, 0.18) 0%, rgba(212, 168, 106, 0.08) 100%)' : 'transparent',
+              color: isSelected ? '#F59E0B' : '#E2E8F0',
+              fontSize: '13px',
+              fontWeight: isSelected ? 600 : 400,
+              cursor: 'pointer',
+              textAlign: 'left',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: 8, fontWeight: isSelected ? 600 : 400 }}>
+              {t(p, p)}
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: 12, background: isSelected ? 'rgba(212, 168, 106, 0.22)' : 'rgba(255, 255, 255, 0.06)', color: isSelected ? '#F59E0B' : '#94A3B8', fontWeight: 600 }}>
+                {countArtifacts > 0 ? `${countArtifacts} hiện vật` : `${matchingRooms.length} phòng`}
+              </span>
+              {isSelected && <Check size={14} style={{ color: '#D4A86A' }} />}
+            </span>
+          </button>
+        );
+      })}
+    </>
+  );
 
   return (
     <div className="client-portal" data-client-theme="dark">
@@ -199,7 +294,7 @@ export const ClientRoomsPage: React.FC<ClientRoomsPageProps> = ({
           </div>
 
           {/* Thanh công cụ tìm kiếm và bộ lọc Select Dropdown tinh gọn */}
-          <div className="client-subpage-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', margin: '28px 0 36px 0', paddingBottom: 20, borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
+          <div className="client-subpage-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', margin: '24px 0 32px 0', paddingBottom: 16, borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
             {/* Ô tìm kiếm */}
             <div className="client-subpage-search-wrap" style={{ position: 'relative', width: 340, maxWidth: '100%' }}>
               <Search size={16} className="client-subpage-search-icon" style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)', color: '#9CA3AF', pointerEvents: 'none' }} />
@@ -213,8 +308,8 @@ export const ClientRoomsPage: React.FC<ClientRoomsPageProps> = ({
               />
             </div>
 
-            {/* BỘ LỌC THỜI KỲ / CHUYÊN ĐỀ DẠNG SELECT DROPDOWN GỌN GÀNG */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {/* BỘ LỌC THỜI KỲ / CHUYÊN ĐỀ */}
+            <div className="client-rooms-filter-action-wrap" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div ref={filterDropdownRef} style={{ position: 'relative' }}>
                 <button
                   type="button"
@@ -250,112 +345,21 @@ export const ClientRoomsPage: React.FC<ClientRoomsPageProps> = ({
                   />
                 </button>
 
-                {/* Dropdown danh sách thời kỳ */}
-                {isFilterDropdownOpen && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: 'calc(100% + 8px)',
-                      right: 0,
-                      width: 290,
-                      maxHeight: '55vh',
-                      overflowY: 'auto',
-                      background: 'rgba(18, 22, 30, 0.97)',
-                      backdropFilter: 'blur(16px)',
-                      WebkitBackdropFilter: 'blur(16px)',
-                      border: '1px solid rgba(212, 168, 106, 0.35)',
-                      borderRadius: 14,
-                      padding: '8px',
-                      boxShadow: '0 16px 40px rgba(0, 0, 0, 0.65)',
-                      zIndex: 150,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 3
-                    }}
-                  >
-                    <div style={{ fontSize: '11px', fontWeight: 600, color: '#D4A86A', textTransform: 'uppercase', letterSpacing: 0.5, padding: '4px 8px 6px 8px', borderBottom: '1px solid rgba(255,255,255,0.08)', marginBottom: 2 }}>
-                      {t('rooms.filterTitle', 'Lọc theo thời kỳ & không gian')}
+                {/* Dropdown danh sách thời kỳ trên Desktop */}
+                {isFilterDropdownOpen && !isMobileScreen && (
+                  <div className="client-rooms-desktop-dropdown">
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px 10px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: '12px', fontWeight: 700, color: '#D4A86A', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
+                        <Layers size={14} style={{ color: '#D4A86A' }} />
+                        <span>{t('rooms.filterTitle', 'Lọc theo thời kỳ & không gian')}</span>
+                      </div>
+                      <span style={{ fontSize: '11px', color: '#94A3B8', fontWeight: 500 }}>
+                        {periods.length} {t('rooms.periodsCount', 'thời kỳ')}
+                      </span>
                     </div>
-
-                    {/* Option: Tất cả */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedPeriod('all');
-                        setIsFilterDropdownOpen(false);
-                      }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        width: '100%',
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        border: 'none',
-                        background: selectedPeriod === 'all' ? 'rgba(212, 168, 106, 0.16)' : 'transparent',
-                        color: selectedPeriod === 'all' ? '#D4A86A' : '#E5E7EB',
-                        fontSize: '12.5px',
-                        fontWeight: selectedPeriod === 'all' ? 600 : 400,
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        transition: 'background 0.15s'
-                      }}
-                      onMouseEnter={(e) => {
-                        if (selectedPeriod !== 'all') e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
-                      }}
-                      onMouseLeave={(e) => {
-                        if (selectedPeriod !== 'all') e.currentTarget.style.background = 'transparent';
-                      }}
-                    >
-                      <span>{t('common.all', 'Tất cả thời kỳ')}</span>
-                      <span style={{ fontSize: '11px', opacity: 0.7 }}>({rooms.length})</span>
-                    </button>
-
-                    {/* Options từng thời kỳ */}
-                    {periods.map((p) => {
-                      const isSelected = selectedPeriod === p;
-                      const countInPeriod = rooms.filter((r) => ((r as any).period || r.category) === p).length;
-                      return (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => {
-                            setSelectedPeriod(p);
-                            setIsFilterDropdownOpen(false);
-                          }}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            width: '100%',
-                            padding: '8px 10px',
-                            borderRadius: 8,
-                            border: 'none',
-                            background: isSelected ? 'rgba(212, 168, 106, 0.16)' : 'transparent',
-                            color: isSelected ? '#D4A86A' : '#E5E7EB',
-                            fontSize: '12.5px',
-                            fontWeight: isSelected ? 600 : 400,
-                            cursor: 'pointer',
-                            textAlign: 'left',
-                            transition: 'background 0.15s'
-                          }}
-                          onMouseEnter={(e) => {
-                            if (!isSelected) e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
-                          }}
-                          onMouseLeave={(e) => {
-                            if (!isSelected) e.currentTarget.style.background = 'transparent';
-                          }}
-                        >
-                          <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: 6 }}>
-                            {t(p, p)}
-                          </span>
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                            <span style={{ fontSize: '11px', opacity: 0.7 }}>({countInPeriod})</span>
-                            {isSelected && <Check size={13} style={{ color: '#D4A86A' }} />}
-                          </span>
-                        </button>
-                      );
-                    })}
+                    <div className="client-rooms-dropdown-scroll">
+                      {renderFilterOptions()}
+                    </div>
                   </div>
                 )}
               </div>
@@ -385,6 +389,104 @@ export const ClientRoomsPage: React.FC<ClientRoomsPageProps> = ({
               )}
             </div>
           </div>
+
+          {/* DRAWER VUỐT RA TỪ BÊN PHẢI TRÊN MOBILE */}
+          {isFilterDropdownOpen && isMobileScreen && (
+            <>
+              <div
+                className="client-rooms-drawer-backdrop"
+                onClick={() => setIsFilterDropdownOpen(false)}
+              />
+              <aside
+                className="client-rooms-drawer-panel"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div
+                  style={{
+                    padding: 'max(20px, env(safe-area-inset-top, 20px)) 18px 16px',
+                    borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    background: 'rgba(212, 168, 106, 0.06)',
+                    flexShrink: 0
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div style={{ width: 32, height: 32, borderRadius: 8, background: 'rgba(212, 168, 106, 0.15)', border: '1px solid rgba(212, 168, 106, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Filter size={16} style={{ color: '#D4A86A' }} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '13px', fontWeight: 700, color: '#F8FAFC', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                        {t('rooms.filterTitle', 'Bộ Lọc Thời Kỳ')}
+                      </div>
+                      <div style={{ fontSize: '11px', color: '#94A3B8', marginTop: 1 }}>
+                        {rooms.length} phòng trưng bày
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsFilterDropdownOpen(false)}
+                    style={{
+                      background: 'rgba(255, 255, 255, 0.08)',
+                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                      borderRadius: '50%',
+                      width: 32,
+                      height: 32,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#94A3B8',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <div
+                  style={{
+                    flex: 1,
+                    overflowY: 'auto',
+                    padding: '14px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    WebkitOverflowScrolling: 'touch',
+                    touchAction: 'pan-y'
+                  }}
+                >
+                  {renderFilterOptions()}
+                </div>
+
+                <div style={{ padding: '14px 16px max(18px, env(safe-area-inset-bottom, 18px))', borderTop: '1px solid rgba(255, 255, 255, 0.08)', background: '#121724', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => setIsFilterDropdownOpen(false)}
+                    style={{
+                      width: '100%',
+                      padding: '12px',
+                      borderRadius: 24,
+                      background: 'linear-gradient(135deg, #D4AF37 0%, #AA8010 100%)',
+                      color: '#0A0D14',
+                      border: 'none',
+                      fontWeight: 700,
+                      fontSize: '13.5px',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 8,
+                      boxShadow: '0 4px 16px rgba(212, 175, 55, 0.28)'
+                    }}
+                  >
+                    <span>{t('rooms.applyFilter', 'Đóng & Xem kết quả')}</span>
+                  </button>
+                </div>
+              </aside>
+            </>
+          )}
 
           {/* Danh sách lưới gian phòng */}
           {filteredRooms.length === 0 ? (
@@ -432,7 +534,8 @@ export const ClientRoomsPage: React.FC<ClientRoomsPageProps> = ({
                             src={thumb}
                             alt={title}
                             className="client-gallery-img client-room-gallery-img"
-                            loading="lazy"
+                            loading={index < 4 ? 'eager' : 'lazy'}
+                            decoding="async"
                             onError={() => setFailedThumbs((prev) => ({ ...prev, [room.id]: true }))}
                           />
                         ) : (
@@ -440,16 +543,21 @@ export const ClientRoomsPage: React.FC<ClientRoomsPageProps> = ({
                             src="/images/default_banner.jpg"
                             alt={title}
                             className="client-gallery-img client-room-gallery-img"
-                            loading="lazy"
+                            loading={index < 4 ? 'eager' : 'lazy'}
+                            decoding="async"
                           />
                         )}
                         <div className="client-zigzag-badge-float">
                           <span>{thumb ? t('rooms.ready360', '360° Sẵn sàng') : t('rooms.updating', 'Đang cập nhật')}</span>
                         </div>
-                        {hotspotCount > 0 && (
+                        {((room as any).artifactCount > 0 || hotspotCount > 0) && (
                           <div className="client-gallery-hotspot-pill">
                             <Layers size={13} style={{ color: '#D4A86A' }} />
-                            <span>{hotspotCount} {t('rooms.hotspotsCount', 'điểm chú thích')}</span>
+                            <span>
+                              {(room as any).artifactCount > 0
+                                ? `${(room as any).artifactCount} hiện vật`
+                                : `${hotspotCount} ${t('rooms.hotspotsCount', 'điểm chú thích')}`}
+                            </span>
                           </div>
                         )}
                       </div>

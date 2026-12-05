@@ -1,9 +1,10 @@
 export interface Hotspot {
   id: string;
-  type: 'navigation' | 'info';
+  type: 'navigation' | 'info' | 'artifact';
   title: string;
   description?: string;
   targetRoomId?: string;
+  artifactId?: string;
   pitch: number; // -85 đến 85 (độ)
   yaw: number;   // -180 đến 180 (độ)
 }
@@ -78,7 +79,41 @@ export interface TopicItem {
   updatedAt?: string;
 }
 
-export type AdminTab = 'rooms' | 'studio' | 'poc_stitching' | 'artifacts' | 'showcase' | 'homepage_cms' | 'guide' | 'languages' | 'users' | 'tickets' | 'analytics' | 'settings' | 'logs';
+export type AdminTab = 'rooms' | 'studio' | 'poc_stitching' | 'artifacts' | 'showcase' | 'homepage_cms' | 'guide' | 'languages' | 'users' | 'tickets' | 'support_chat' | 'analytics' | 'settings' | 'logs';
+
+export interface SupportChatAttachment {
+  url: string;
+  type: 'image' | 'video';
+  name?: string;
+  size?: number;
+}
+
+export interface SupportChatMessage {
+  id: string;
+  senderRole: 'visitor' | 'admin';
+  senderId: string;
+  senderName: string;
+  text: string;
+  attachments?: SupportChatAttachment[];
+  createdAt: string;
+  isRead?: boolean;
+  readAt?: string;
+  hiddenByAdmin?: boolean;
+}
+
+export interface SupportConversation {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  status: 'open' | 'resolved';
+  hiddenByAdmin?: boolean;
+  unreadByAdmin: number;
+  unreadByUser: number;
+  lastMessageText: string;
+  lastMessageSender: 'visitor' | 'admin';
+  lastMessageAt: string;
+  messages: SupportChatMessage[];
+}
 
 export type LogLevel = 'INFO' | 'WARN' | 'ERROR' | 'SUCCESS';
 export type LogModule =
@@ -485,6 +520,8 @@ export interface SystemBranding {
   guideMapDesc?: string;
   // Thông tin thực địa & Bản đồ Google Maps do Admin quản lý
   guideOpeningDays?: string;
+  guideOpenDaysOfWeek?: number[];
+  guideClosedDates?: { date: string; reason?: string }[];
   guideMorningHours?: string;
   guideAfternoonHours?: string;
   guideClosedNote?: string;

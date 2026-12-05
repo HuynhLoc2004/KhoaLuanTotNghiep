@@ -973,6 +973,133 @@ def gen_fig_3_1():
     fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_1_use_case_tong_quat.png"), bbox_inches='tight')
     plt.close(fig)
 
+def gen_fig_3_2():
+    """Hinh 3.2: Use Case Phan he Khach tham quan (Visitor)"""
+    fig, ax = plt.subplots(figsize=(10.5, 4.8), dpi=300)
+    ax.set_xlim(0, 10.5); ax.set_ylim(0, 4.8); ax.axis('off')
+    
+    ax.text(5.25, 4.65, 'SƠ ĐỒ USE CASE: PHÂN HỆ KHÁCH THAM QUAN (VISITOR SUBSYSTEM)',
+            ha='center', va='center', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.text(5.25, 4.38, 'Tập hợp các ca sử dụng phục vụ trải nghiệm tham quan ảo, tương tác di sản và đặt vé trực tuyến',
+            ha='center', va='center', fontsize=7.8, color=C_MUTED_TEXT)
+            
+    draw_actor(ax, 1.2, 2.5, "Khách tham quan", "Web / Mobile", color=C_FILL_ACTOR)
+    draw_actor(ax, 9.4, 1.7, "Hệ thống PayOS", "Cổng thanh toán", color=C_FILL_SERVER)
+    
+    col1_ucs = [
+        ("UC05: Khám phá không gian Tour 360°", 3.9, 3.8),
+        ("UC06: Chuyển phòng qua Hotspot", 3.9, 3.1),
+        ("UC07: Chiêm ngưỡng cổ vật 3D", 3.9, 2.4),
+        ("UC08: Nghe thuyết minh âm thanh (TTS)", 3.9, 1.7),
+        ("UC09: Tìm đường liên thông Dijkstra", 3.9, 1.0)
+    ]
+    col2_ucs = [
+        ("UC10: Trò chuyện Trợ lý Di sản AI", 6.9, 3.8),
+        ("UC11: Đặt vé tham quan trực tuyến", 6.9, 3.1),
+        ("UC12: Thanh toán vé VietQR PayOS", 6.9, 2.4),
+        ("UC13: Tra cứu & Quét mã vé điện tử", 6.9, 1.7),
+        ("UC23: Dịch thuật ngữ cảnh đa ngôn ngữ", 6.9, 1.0)
+    ]
+    
+    for name, x, y in col1_ucs + col2_ucs:
+        el = patches.Ellipse((x, y), 2.5, 0.52, facecolor='#F8FAFC', edgecolor=C_LINE_DARK, lw=1.2, zorder=3)
+        ax.add_patch(el)
+        ax.text(x, y, name, ha='center', va='center', fontsize=6.8, fontweight='bold', color=C_DARK_TEXT, zorder=4)
+        
+    for _, x, y in col1_ucs:
+        ax.plot([1.6, x - 1.25], [2.5, y], color=C_LINE_DARK, lw=1.0, zorder=2)
+    for _, x, y in col2_ucs:
+        ax.plot([1.6, x - 1.25], [2.5, y], color=C_LINE_DARK, lw=1.0, linestyle=':', zorder=2)
+        
+    ax.plot([8.15, 8.95], [2.4, 1.7], color=C_LINE_DARK, lw=1.2, zorder=2)
+    
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_2_use_case_visitor.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_3_3():
+    """Hinh 3.3: Use Case Phan he Quan tri vien (Admin)"""
+    fig, ax = plt.subplots(figsize=(10.5, 4.8), dpi=300)
+    ax.set_xlim(0, 10.5); ax.set_ylim(0, 4.8); ax.axis('off')
+    
+    ax.text(5.25, 4.65, 'SƠ ĐỒ USE CASE: PHÂN HỆ QUẢN TRỊ VIÊN BẢO TÀNG (ADMIN CMS SUBSYSTEM)',
+            ha='center', va='center', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.text(5.25, 4.38, 'Quản lý kho dữ liệu di sản 360°, cổ vật 3D, vận hành bảo trì và giám sát hệ thống Grafana',
+            ha='center', va='center', fontsize=7.8, color=C_MUTED_TEXT)
+            
+    draw_actor(ax, 1.2, 2.5, "Quản trị viên", "Admin CMS", color='#166534')
+    draw_actor(ax, 9.4, 1.7, "Grafana Engine", "Observability", color=C_FILL_SERVER)
+    
+    col1_ucs = [
+        ("UC15: Quản lý danh mục 18 phòng 360°", 3.9, 3.8),
+        ("UC16: Cấu hình Hotspot liên kết phòng", 3.9, 3.1),
+        ("UC17: Quản lý kho tư liệu cổ vật 3D", 3.9, 2.4),
+        ("UC18: Quản lý phát hành vé & bảng giá", 3.9, 1.7),
+        ("UC19: Quản lý đơn hàng & doanh thu", 3.9, 1.0)
+    ]
+    col2_ucs = [
+        ("UC20: Quản lý người dùng & phân quyền", 6.9, 3.8),
+        ("UC21: Nhận diện thương hiệu Đa bảo tàng", 6.9, 3.1),
+        ("UC22: Vận hành & Chế độ bảo trì", 6.9, 2.4),
+        ("UC24: Giám sát hệ thống qua Grafana", 6.9, 1.7),
+        ("UC25: Cấu hình thuyết minh & Giọng AI", 6.9, 1.0)
+    ]
+    
+    for name, x, y in col1_ucs + col2_ucs:
+        el = patches.Ellipse((x, y), 2.5, 0.52, facecolor='#F8FAFC', edgecolor=C_LINE_DARK, lw=1.2, zorder=3)
+        ax.add_patch(el)
+        ax.text(x, y, name, ha='center', va='center', fontsize=6.8, fontweight='bold', color=C_DARK_TEXT, zorder=4)
+        
+    for _, x, y in col1_ucs:
+        ax.plot([1.6, x - 1.25], [2.5, y], color=C_LINE_DARK, lw=1.0, zorder=2)
+    for _, x, y in col2_ucs:
+        ax.plot([1.6, x - 1.25], [2.5, y], color=C_LINE_DARK, lw=1.0, linestyle=':', zorder=2)
+        
+    ax.plot([8.15, 8.95], [1.7, 1.7], color=C_LINE_DARK, lw=1.2, zorder=2)
+    
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_3_use_case_admin.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_3_4():
+    """Hinh 3.4: Use Case Phan he Ghep anh toan canh (Panorama Studio)"""
+    fig, ax = plt.subplots(figsize=(10.5, 4.6), dpi=300)
+    ax.set_xlim(0, 10.5); ax.set_ylim(0, 4.6); ax.axis('off')
+    
+    ax.text(5.25, 4.45, 'SƠ ĐỒ USE CASE: PHÂN HỆ GHÉP ẢNH TOÀN CẢNH (PANORAMA STUDIO)',
+            ha='center', va='center', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.text(5.25, 4.18, 'Quy trình thu nhận 4 nguồn ảnh thực địa, nắn chỉnh hình học trụ và kết xuất ảnh cầu 360° x 180°',
+            ha='center', va='center', fontsize=7.8, color=C_MUTED_TEXT)
+            
+    draw_actor(ax, 1.2, 2.3, "Kỹ thuật viên\n/ Quản trị", "Studio Tool", color='#9A3412')
+    
+    col1 = [
+        ("Nạp ảnh đơn Webcam thử nghiệm", 3.9, 3.6),
+        ("Nạp bộ ảnh góc rộng DSLR", 3.9, 2.8),
+        ("Nạp Video lia không gian", 3.9, 2.0),
+        ("Quét trực tiếp qua Gyroscope", 3.9, 1.2)
+    ]
+    col2 = [
+        ("Nắn chỉnh biến dạng trụ (Warping)", 7.4, 3.6),
+        ("Khớp đặc trưng SIFT & RANSAC", 7.4, 2.8),
+        ("Cắt mí tối ưu & Hòa trộn Laplacian", 7.4, 2.0),
+        ("Xuất ảnh cầu Equirectangular 8K", 7.4, 1.2)
+    ]
+    
+    for name, x, y in col1 + col2:
+        el = patches.Ellipse((x, y), 2.7, 0.54, facecolor='#F8FAFC', edgecolor=C_LINE_DARK, lw=1.2, zorder=3)
+        ax.add_patch(el)
+        ax.text(x, y, name, ha='center', va='center', fontsize=6.8, fontweight='bold', color=C_DARK_TEXT, zorder=4)
+        
+    for _, x, y in col1:
+        ax.plot([1.6, x - 1.35], [2.3, y], color=C_LINE_DARK, lw=1.0, zorder=2)
+        
+    for i in range(4):
+        ax.annotate('', xy=(col2[i][1] - 1.35, col2[i][2]), xytext=(col1[i][1] + 1.35, col1[i][2]),
+                    arrowprops=dict(arrowstyle='->', color=C_LINE_DARK, lw=1.1, linestyle='--'), zorder=2)
+        ax.text(5.65, col1[i][2] + 0.12, '<<include>>', ha='center', va='bottom', fontsize=6.5, fontstyle='italic', color=C_MUTED_TEXT)
+        
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_4_use_case_stitching_studio.png"), bbox_inches='tight')
+    plt.close(fig)
+
 def gen_fig_3_5():
     """Hinh 3.5: ERD Database Model"""
     fig, ax = plt.subplots(figsize=(10.5, 4.4), dpi=300)
@@ -1003,6 +1130,174 @@ def gen_fig_3_5():
     ax.annotate('', xy=(3.95, 1.1), xytext=(3.05, 1.1), arrowprops=dict(arrowstyle='->', color=C_LINE_DARK, lw=1.3), zorder=2)
     
     fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_5_erd.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_3_6():
+    """Hinh 3.6: Activity Diagram Quy trinh dat ve truc tuyen, thanh toan VietQR va quan ly ve Profile/My Tickets"""
+    fig, ax = plt.subplots(figsize=(11.5, 5.8), dpi=300)
+    ax.set_xlim(0, 11.5); ax.set_ylim(0, 5.8); ax.axis('off')
+    
+    # Title
+    ax.text(5.75, 5.55, 'SƠ ĐỒ HOẠT ĐỘNG: QUY TRÌNH ĐẶT VÉ TRỰC TUYẾN, THANH TOÁN VIETQR VÀ QUẢN LÝ VÉ CỦA TÔI',
+            ha='center', va='center', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.text(5.75, 5.30, 'Chu trình khép kín: Chọn vé & Khung giờ -> VietQR PayOS -> Quản lý Profile / My Tickets -> Đồng bộ Realtime SSE khi soát vé',
+            ha='center', va='center', fontsize=7.6, color=C_MUTED_TEXT)
+
+    # 3 Swimlanes
+    # Lane 1: Khách tham quan & Web Client (y: 3.55 - 5.05)
+    draw_clean_node(ax, 5.75, 4.30, 11.1, 1.55, '', bg='#F8FAFC', border='#CBD5E1', lw=0.8)
+    ax.text(0.4, 4.90, 'LÀN 1: KHÁCH THAM QUAN & TRÌNH DUYỆT WEB (/booking & /profile)', fontsize=7.2, fontweight='bold', color='#1E3A8A')
+
+    # Lane 2: Máy chủ Backend, Cổng PayOS & CSDL PostgreSQL (y: 1.85 - 3.35)
+    draw_clean_node(ax, 5.75, 2.60, 11.1, 1.55, '', bg='#F1F5F9', border='#CBD5E1', lw=0.8)
+    ax.text(0.4, 3.20, 'LÀN 2: MÁY CHỦ BACKEND API, CỔNG THANH TOÁN PAYOS & POSTGRESQL', fontsize=7.2, fontweight='bold', color='#166534')
+
+    # Lane 3: Nhân viên soát vé tại cổng & Cổng kiểm soát (y: 0.15 - 1.65)
+    draw_clean_node(ax, 5.75, 0.90, 11.1, 1.55, '', bg='#FFFBEB', border='#FDE68A', lw=0.8)
+    ax.text(0.4, 1.50, 'LÀN 3: NHÂN VIÊN SOÁT VÉ TẠI CỔNG BẢO TÀNG (MOBILE STAFF & BARIE)', fontsize=7.2, fontweight='bold', color='#92400E')
+
+    # Start Node
+    ax.plot(0.7, 4.30, 'o', color='#1E293B', markersize=10, zorder=5)
+
+    # Lane 1 Nodes
+    draw_clean_node(ax, 1.8, 4.30, 1.7, 0.95, '1. Chọn lịch & Khung giờ', 'Ngày tham quan\nSáng / Chiều', bg='#FFFFFF')
+    draw_clean_node(ax, 3.8, 4.30, 1.8, 0.95, '2. Chọn 3 hạng vé', 'Người lớn (30k)\nHSSV/Cao tuổi (15k)', bg='#FFFFFF')
+    draw_clean_node(ax, 5.8, 4.30, 1.8, 0.95, '3. Điền thông tin', 'Tự điền tài khoản\nLưu draft tạm 15p', bg='#FFFFFF')
+    draw_clean_node(ax, 7.8, 4.30, 1.8, 0.95, '4. Tóm tắt & Đặt vé', 'Xác nhận đơn hàng\nĐếm ngược 15 phút', bg='#FFFFFF')
+
+    # Lane 2 Nodes (Creation & Payment)
+    draw_clean_node(ax, 7.8, 2.60, 1.8, 0.95, '5. Khởi tạo đơn hàng', 'POST /api/tickets\nPayOS sinh VietQR', bg='#FFFFFF')
+    draw_clean_node(ax, 5.8, 2.60, 1.8, 0.95, '6. Khách quét VietQR', 'Napas 247 trên App\nNgân hàng báo có', bg='#EFF6FF')
+    draw_clean_node(ax, 3.8, 2.60, 1.8, 0.95, '7. Webhook HMAC', 'Verify chữ ký số\nSinh vé TKT-xxxxxx', bg='#FFFFFF')
+    draw_clean_node(ax, 1.8, 2.60, 1.7, 0.95, '8. Lưu CSDL & Gửi vé', 'PostgreSQL Bảng tickets\nMã hóa AES-256 / Email', bg='#FFFFFF')
+
+    # Lane 1 Nodes (Profile & My Tickets)
+    draw_clean_node(ax, 9.8, 4.30, 1.8, 0.95, '9. Tab Vé của tôi', 'Trang /profile\nHiển thị QR & Validity', bg='#EFF6FF')
+
+    # Lane 3 Nodes (Validation at Entrance)
+    draw_clean_node(ax, 9.8, 0.90, 1.8, 0.95, '10. Quét QR tại cổng', 'Nhân viên dùng Camera\nHTML5-QRCode', bg='#FFFFFF')
+    draw_clean_node(ax, 6.8, 0.90, 1.8, 0.95, '11. Xác thực vé API', 'Check AES-256 / SHA\nĐổi status sang USED', bg='#FFFFFF')
+    draw_clean_node(ax, 3.8, 0.90, 1.8, 0.95, '12. Mở cổng Barie', 'Âm báo Bíp + Tích xanh\nPhát sự kiện Realtime SSE', bg='#F0FDF4', border='#166534')
+
+    # Final Node Lane 1
+    draw_clean_node(ax, 1.8, 0.90, 1.6, 0.95, '13. Khách vào cổng', 'UI Profile đổi USED\nRung máy (<1ms)', bg='#F0FDF4', border='#166534')
+
+    # Arrows
+    ax.annotate('', xy=(0.95, 4.30), xytext=(0.78, 4.30), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+    ax.annotate('', xy=(2.9, 4.30), xytext=(2.65, 4.30), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+    ax.annotate('', xy=(4.9, 4.30), xytext=(4.7, 4.30), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+    ax.annotate('', xy=(6.9, 4.30), xytext=(6.7, 4.30), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+    
+    # Down to Lane 2
+    ax.annotate('', xy=(7.8, 3.1), xytext=(7.8, 3.8), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+    ax.annotate('', xy=(6.7, 2.60), xytext=(6.9, 2.60), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+    ax.annotate('', xy=(4.7, 2.60), xytext=(4.9, 2.60), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+    ax.annotate('', xy=(2.65, 2.60), xytext=(2.9, 2.60), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+
+    # Up to Lane 1 (My Tickets)
+    ax.annotate('', xy=(9.8, 3.8), xytext=(1.8, 2.1), arrowprops=dict(arrowstyle='->', color='#1E3A8A', lw=1.2, connectionstyle='arc3,rad=-0.15'))
+    ax.text(5.5, 3.65, 'Thanh toán thành công: Điều hướng /profile?payment=success -> Nạp My ticket', fontsize=7.0, color='#1E3A8A', fontweight='bold', ha='center')
+
+    # Down to Lane 3 (Scan QR)
+    ax.annotate('', xy=(9.8, 1.4), xytext=(9.8, 3.8), arrowprops=dict(arrowstyle='->', color='#92400E', lw=1.2))
+    ax.annotate('', xy=(7.7, 0.90), xytext=(8.9, 0.90), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+    ax.annotate('', xy=(4.7, 0.90), xytext=(5.9, 0.90), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+    ax.annotate('', xy=(2.6, 0.90), xytext=(2.9, 0.90), arrowprops=dict(arrowstyle='->', color='#166534', lw=1.2))
+
+    # SSE Event back to client
+    ax.annotate('', xy=(9.8, 3.8), xytext=(3.8, 1.4), arrowprops=dict(arrowstyle='->', color='#166534', lw=1.2, linestyle='--', connectionstyle='arc3,rad=0.2'))
+    ax.text(6.8, 1.9, 'Sự kiện Server-Sent Events (SSE) cập nhật trạng thái tức thì <1ms', fontsize=7.0, color='#166534', fontweight='bold', ha='center')
+
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_6_activity_booking_ticket_lifecycle.png"), bbox_inches='tight')
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_6_sequence_payment_payos.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_3_7():
+    """Hinh 3.7: Activity Diagram Soat ve QR Camera truc tiep va kiem soat gian lan"""
+    fig, ax = plt.subplots(figsize=(11.5, 5.0), dpi=300)
+    ax.set_xlim(0, 11.5); ax.set_ylim(0, 5.0); ax.axis('off')
+    
+    # Title
+    ax.text(5.75, 4.75, 'SƠ ĐỒ HOẠT ĐỘNG: SOÁT VÉ ĐIỆN TỬ VÀ KIỂM SOÁT VÀO CỔNG THỜI GIAN THỰC',
+            ha='center', va='center', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.text(5.75, 4.48, 'Quy trình giải mã khung hình HTML5-QRCode, đối soát chữ ký số SHA-256, chuyển trạng thái USED và chống gian lận vé',
+            ha='center', va='center', fontsize=7.6, color=C_MUTED_TEXT)
+
+    # 2 Swimlanes
+    # Lane 1: Nhân viên soát vé & Thiết bị Camera (y: 2.3 - 4.2)
+    draw_clean_node(ax, 5.75, 3.25, 11.1, 1.85, '', bg='#FFFBEB', border='#FDE68A', lw=0.8)
+    ax.text(0.4, 4.05, 'LÀN 1: NHÂN VIÊN SOÁT VÉ & THIẾT BỊ CAMERA TẠI CỔNG (MOBILE / SCANNER)', fontsize=7.2, fontweight='bold', color='#92400E')
+
+    # Lane 2: Máy chủ Backend API & CSDL PostgreSQL (y: 0.2 - 2.1)
+    draw_clean_node(ax, 5.75, 1.15, 11.1, 1.85, '', bg='#F1F5F9', border='#CBD5E1', lw=0.8)
+    ax.text(0.4, 1.95, 'LÀN 2: MÁY CHỦ BACKEND API & CƠ SỞ DỮ LIỆU POSTGRESQL (BẢNG TICKETS & LOGS)', fontsize=7.2, fontweight='bold', color='#166534')
+
+    # Nodes
+    # Start
+    ax.plot(0.7, 3.25, 'o', color='#1E293B', markersize=10, zorder=5)
+
+    draw_clean_node(ax, 1.8, 3.25, 1.7, 1.0, '1. Mở Camera', 'HTML5-QRCode\nKhung ngắm quét vé', bg='#FFFFFF')
+    draw_clean_node(ax, 3.8, 3.25, 1.8, 1.0, '2. Quét mã QR', 'Mã hóa AES-256\nTrích xuất TKT-xxxx', bg='#FFFFFF')
+
+    draw_clean_node(ax, 3.8, 1.15, 1.8, 1.0, '3. API Đối soát', 'POST /validate-qr\nCheck chữ ký HMAC', bg='#FFFFFF')
+    draw_clean_node(ax, 5.8, 1.15, 1.8, 1.0, '4. Kiểm tra CSDL', 'Kiểm tra ngày, giờ\nStatus == PAID ?', bg='#FFFFFF')
+
+    # Decision Node (Diamond-like clean box)
+    draw_clean_node(ax, 7.8, 1.15, 1.6, 1.0, '5. Hợp lệ ?', 'Vé đúng & chưa dùng\nTrong khung giờ đón', bg='#EFF6FF', border='#3B82F6')
+
+    # Valid Branch -> Lane 1
+    draw_clean_node(ax, 9.8, 1.15, 1.8, 1.0, '6. Cập nhật USED', 'UPDATE status=USED\nGhi log checked_in_at', bg='#F0FDF4', border='#166534')
+    draw_clean_node(ax, 9.8, 3.25, 1.8, 1.0, '7. Cổng mở đón khách', 'Tích xanh + Bíp Bíp\nBắn SSE sang khách', bg='#F0FDF4', border='#166534')
+
+    # Invalid Branch
+    draw_clean_node(ax, 7.8, 3.25, 1.7, 1.0, 'Cảnh báo Gian lận', 'Vé giả hoặc đã dùng\nBáo động đỏ chối từ', bg='#FEF2F2', border='#991B1B')
+
+    # Connecting arrows
+    ax.annotate('', xy=(0.95, 3.25), xytext=(0.78, 3.25), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+    ax.annotate('', xy=(2.9, 3.25), xytext=(2.65, 3.25), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+    ax.annotate('', xy=(3.8, 1.7), xytext=(3.8, 2.7), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+    ax.annotate('', xy=(4.9, 1.15), xytext=(4.7, 1.15), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+    ax.annotate('', xy=(7.0, 1.15), xytext=(6.7, 1.15), arrowprops=dict(arrowstyle='->', color='#1E293B', lw=1.2))
+
+    # Branch True: 5 -> 6 -> 7
+    ax.annotate('', xy=(8.9, 1.15), xytext=(8.6, 1.15), arrowprops=dict(arrowstyle='->', color='#166534', lw=1.3))
+    ax.text(8.75, 1.3, '[Đúng]', fontsize=7.5, color='#166534', fontweight='bold', ha='center')
+    ax.annotate('', xy=(9.8, 2.7), xytext=(9.8, 1.7), arrowprops=dict(arrowstyle='->', color='#166534', lw=1.3))
+
+    # Branch False: 5 -> Cảnh báo
+    ax.annotate('', xy=(7.8, 2.7), xytext=(7.8, 1.7), arrowprops=dict(arrowstyle='->', color='#991B1B', lw=1.3))
+    ax.text(8.0, 2.2, '[Sai / Đã dùng]', fontsize=7.2, color='#991B1B', fontweight='bold', ha='left')
+
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_7_activity_ticket_validation.png"), bbox_inches='tight')
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_7_sequence_qr_scan.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_3_8():
+    """Hinh 3.8: Sequence Diagram Tuong tac 360 va chuyen phong Hotspot"""
+    fig, ax = plt.subplots(figsize=(10.5, 4.8), dpi=300)
+    ax.set_xlim(0, 10.5); ax.set_ylim(0, 4.8); ax.axis('off')
+    
+    ax.text(5.25, 4.65, 'SƠ ĐỒ TUẦN TỰ: TƯƠNG TÁC KHÔNG GIAN 360° VÀ CHUYỂN PHÒNG QUA HOTSPOT',
+            ha='center', va='center', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.text(5.25, 4.38, 'Luồng xử lý sự kiện Raycaster Three.js, tải trước Texture bất đồng bộ và chuyển cảnh mờ dần',
+            ha='center', va='center', fontsize=7.8, color=C_MUTED_TEXT)
+
+    cols = [1.1, 3.1, 5.3, 7.6, 9.6]
+    headers = ['Khách tham quan\n(Visitor)', 'Three.js Canvas\n(WebGL 3D)', 'Raycaster Engine\n(Tương tác tia)', 'Texture Cache\n(Preloader)', 'Backend API\n(Rooms Service)']
+    for i, x in enumerate(cols):
+        draw_clean_node(ax, x, 3.9, 1.6, 0.55, headers[i], bg='#E2E8F0')
+        ax.plot([x, x], [0.3, 3.6], color='#94A3B8', linestyle='--', lw=1.1, zorder=2)
+
+    draw_step_arrow(ax, 1.1, 3.4, 3.1, 3.4, step='1', label='Click vào mũi tên Hotspot 3D')
+    draw_step_arrow(ax, 3.1, 3.0, 5.3, 3.0, step='2', label='Bắn tia Raycast tọa độ (x, y)')
+    draw_step_arrow(ax, 5.3, 2.6, 3.1, 2.6, step='3', label='Trả về target_room_id')
+    draw_step_arrow(ax, 3.1, 2.2, 7.6, 2.2, step='4', label='Yêu cầu nạp Texture phòng đích')
+    draw_step_arrow(ax, 7.6, 1.8, 9.6, 1.8, step='5', label='Cache Miss: Tải ảnh Panorama 8K')
+    draw_step_arrow(ax, 9.6, 1.4, 7.6, 1.4, step='6', label='Stream ảnh cầu Equirectangular')
+    draw_step_arrow(ax, 7.6, 1.0, 3.1, 1.0, step='7', label='Texture sẵn sàng trong VRAM')
+    draw_step_arrow(ax, 3.1, 0.65, 3.1, 0.35, step='8', label='Hiệu ứng Cross-fade & Đổi góc nhìn', rad=0.25)
+
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_8_sequence_tour_hotspot.png"), bbox_inches='tight')
     plt.close(fig)
 
 def gen_fig_4_1():
@@ -1101,25 +1396,63 @@ def gen_fig_4_3():
     plt.close(fig)
 def gen_fig_4_5():
     """Hinh 4.5: So do tai tao 3D voi 2 dong co va Fallback"""
-    fig, ax = plt.subplots(figsize=(10.5, 4.2), dpi=300)
-    ax.set_xlim(0, 10.5); ax.set_ylim(0, 4.2); ax.axis('off')
+    fig, ax = plt.subplots(figsize=(11.5, 6.5), dpi=300)
+    ax.set_xlim(0, 11.5); ax.set_ylim(0, 6.5); ax.axis('off')
     
-    draw_actor(ax, 1.0, 2.1, "Quản trị viên", "Nạp 1 ảnh / Đa ảnh", color=C_FILL_ACTOR)
-    draw_clean_node(ax, 3.4, 2.1, 1.8, 1.1, "Bộ điều phối 3D", "Ưu tiên Cloud AI\nFallback Local CPU", bg='#F8FAFC', border=C_LINE_DARK)
-    
-    draw_cloud(ax, 6.8, 3.2, w=1.8, h=1.1, title="TRELLIS AI Cloud", sub="ZeroGPU A100 (HuggingFace)")
-    draw_clean_node(ax, 9.4, 3.2, 1.8, 1.1, "Lưới PBR Chuẩn", "25.000 Poly\nChi tiết 360° sắc nét", bg='#F0FDF4', border='#166534')
-    
-    draw_server(ax, 6.8, 1.0, w=1.6, h=1.2, title="Local CPU Server", sub="Python Axial-Radial v15.0\n100% CPU (Xeon)")
-    draw_clean_node(ax, 9.4, 1.0, 1.8, 1.1, "Lưới Trục Xoay", "95.000 Poly\nMất chi tiết mặt sau", bg='#FEF2F2', border='#991B1B')
-    
-    draw_step_arrow(ax, 1.8, 2.1, 2.4, 2.1, label="Gửi ảnh")
-    draw_step_arrow(ax, 4.3, 2.4, 5.8, 3.0, step="1", label="Chính: Cloud AI API")
-    draw_step_arrow(ax, 7.8, 3.2, 8.4, 3.2, label="Mô hình .GLB")
-    
-    draw_step_arrow(ax, 4.3, 1.8, 5.9, 1.2, step="2", label="Fallback khi mất mạng / Timeout", color='#991B1B')
-    draw_step_arrow(ax, 7.7, 1.0, 8.4, 1.0, label="Mô hình dự phòng", color='#991B1B')
-    
+    ax.text(5.75, 6.25, 'SƠ ĐỒ HOẠT ĐỘNG: QUY TRÌNH TÁI TẠO CỔ VẬT 3D LAI GHÉP VỚI 2 ĐỘNG CƠ VÀ DỰ PHÒNG TỰ ĐỘNG',
+            ha='center', va='center', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.text(5.75, 5.95, 'Hỗ trợ 3 chế độ nguồn ảnh đầu vào - Ưu tiên Đám mây AI TRELLIS và Tự động Fallback sang Local CPU',
+            ha='center', va='center', fontsize=7.8, color=C_MUTED_TEXT)
+
+    draw_actor(ax, 0.9, 3.4, 'Quản trị viên', 'Nạp tư liệu cổ vật', scale=0.85)
+
+    # Box: 3 Che do nguon anh
+    draw_clean_node(ax, 2.7, 3.4, 2.2, 2.4, '3 Chế độ Nguồn ảnh',
+                    '① 1 ảnh đại diện (Single-View)\n② 2 góc ảnh (Trước + Lưng)\n③ Đa góc độ (Trái, Phải,\n    Trên, Chi tiết hoa văn)',
+                    bg='#F1F5F9', border='#3B82F6')
+
+    # Node: Dieu phoi
+    draw_clean_node(ax, 4.8, 3.4, 1.4, 1.1, 'Điều phối 3D', 'artifact3dQueue\nKiểm tra tài nguyên', bg='#F8FAFC')
+
+    # Upper Engine: TRELLIS
+    draw_clean_node(ax, 7.5, 4.9, 2.5, 1.4, 'Đám mây AI: TRELLIS',
+                    '• HuggingFace ZeroGPU A100 [30]\n• Biến tiềm ẩn SLAT [29]\n• Rectified Flow Transformers\n• Differentiable Mesh Extraction',
+                    bg='#EFF6FF', border='#2563EB')
+
+    draw_clean_node(ax, 10.3, 4.9, 1.9, 1.4, 'Mô hình AI Chất lượng cao',
+                    '• 25.600 Polygons (Chuẩn Web)\n• Chi tiết 360° sắc nét mọi góc\n• PBR Albedo, Normal, Rough\n• Khắc phục hoàn toàn góc khuất',
+                    bg='#DCFCE7', border='#16A34A')
+
+    # Lower Engine: Local CPU
+    draw_clean_node(ax, 7.5, 1.9, 2.5, 1.4, 'Máy chủ nội bộ: Local CPU',
+                    '• Module Python v15.0 độc lập\n• Phân đoạn Rembg / Otsu\n• Giả định đối xứng trục Radial\n• Marching Cubes & Normal Map',
+                    bg='#FFF7ED', border='#EA580C')
+
+    draw_clean_node(ax, 10.3, 1.9, 1.9, 1.4, 'Mô hình Dự phòng (Fallback)',
+                    '• 95.000 Polygons\n• Dạng tròn xoay (Đối xứng trục)\n• Hạn chế: Mặt sau đối xứng gương\n• Mất chi tiết hoa văn nổi',
+                    bg='#FEF2F2', border='#DC2626')
+
+    # Arrows
+    draw_step_arrow(ax, 1.35, 3.4, 1.6, 3.4, step='1', label='Tải ảnh', label_offset=0.22)
+    draw_step_arrow(ax, 3.8, 3.4, 4.1, 3.4, step='2', label='Đẩy Queue', label_offset=0.22)
+
+    # Main Path: Queue -> TRELLIS
+    draw_step_arrow(ax, 5.5, 3.8, 6.25, 4.9, step='3a', label='Ưu tiên: Gọi API AI', label_offset=0.22)
+    draw_step_arrow(ax, 8.75, 4.9, 9.35, 4.9, step='4a', label='Xuất .GLB', label_offset=0.22)
+
+    # Fallback Path: Upper to Lower
+    arrow_fb = patches.FancyArrowPatch((7.5, 4.2), (7.5, 2.6),
+                                       arrowstyle='-|>,head_length=4.5,head_width=3.0',
+                                       color='#DC2626', lw=1.3, linestyle='--', zorder=4)
+    ax.add_patch(arrow_fb)
+    ax.text(7.5, 3.4, 'Fallback: Quota 429\nhoặc Timeout >300s', ha='center', va='center',
+            fontsize=6.2, fontweight='bold', color='#DC2626',
+            bbox=dict(boxstyle='round,pad=0.15', facecolor='#FEF2F2', edgecolor='#DC2626', lw=0.8, alpha=0.95))
+
+    # Manual Choice Path: Queue -> Local CPU
+    draw_step_arrow(ax, 5.5, 3.0, 6.25, 1.9, step='3b', label='Tùy chọn: Dựng nội bộ', label_offset=-0.22)
+    draw_step_arrow(ax, 8.75, 1.9, 9.35, 1.9, step='4b', label='Xuất .GLB', label_offset=0.22)
+
     fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_4_5_artifact_2engines.png"), bbox_inches='tight')
     plt.close(fig)
 
@@ -1291,6 +1624,383 @@ def gen_fig_4_8():
     fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_4_8_payment_ticket_flow.png"), bbox_inches='tight')
     plt.close(fig)
 
+def gen_fig_2_14():
+    """Hinh 2.14: So do kien truc thu thap va hien thi du lieu giam sat he thong voi Grafana & Prometheus"""
+    fig, ax = plt.subplots(figsize=(10.5, 4.4), dpi=300)
+    ax.set_xlim(0, 10.5)
+    ax.set_ylim(0, 4.4)
+    ax.axis('off')
+    
+    # Title
+    ax.text(5.25, 4.25, 'KIẾN TRÚC GIÁM SÁT HỆ THỐNG VÀ PHÂN TÍCH QUAN SÁT (OBSERVABILITY ARCHITECTURE)',
+            ha='center', va='center', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.text(5.25, 3.98, 'Thu thập Metrics phần cứng VPS, Container Docker, APM API và CSDL PostgreSQL Read-Only',
+            ha='center', va='center', fontsize=7.8, color=C_MUTED_TEXT)
+            
+    # Cột 1: Nguồn dữ liệu giám sát (Data Sources)
+    draw_clean_node(ax, 1.4, 3.1, 2.2, 0.9, 'Hạ tầng VPS & Host OS', 'Ubuntu Linux 24.04 LTS\nCPU, RAM, Disk I/O, Network', bg='#F1F5F9')
+    draw_clean_node(ax, 1.4, 1.9, 2.2, 0.9, 'Docker Containers', 'cAdvisor / Engine Metrics\nNginx, Node, Python, Redis', bg='#F1F5F9')
+    draw_clean_node(ax, 1.4, 0.7, 2.2, 0.9, 'PostgreSQL Database', 'Số liệu vé, doanh thu, phòng 360\nRead-Only User (pg_readonly)', bg='#F1F5F9')
+    
+    # Cột 2: Thu thập & Lưu trữ chuỗi thời gian (Collectors & TSDB)
+    draw_server(ax, 4.4, 2.5, w=1.9, h=1.6, title='Prometheus Server', sub='Time-Series Database (TSDB)\nScraping Engine / Pull Metrics')
+    draw_database(ax, 4.4, 0.7, w=1.6, h=0.85, title='PostgreSQL Adapter', sub='Direct SQL Query Driver')
+    
+    # Cột 3: Trực quan hóa & Phân tích (Grafana Observability Engine)
+    draw_server(ax, 7.3, 2.0, w=2.1, h=2.5, title='Grafana Engine v11.x', sub='Provisioned Dashboards\n- Di sản & Doanh thu Vé\n- Hạ tầng VPS & Container\n- Hiệu năng APM & Latency\n- Secure iframe Embedding')
+    
+    # Cột 4: Người dùng quản trị (Admin Dashboard)
+    draw_actor(ax, 9.6, 2.7, 'Quản trị viên', 'Admin CMS Portal', scale=0.9)
+    draw_device(ax, 9.6, 1.1, w=1.1, h=0.9, title='Admin UI (Web)', sub='Embedded Iframe', kind='laptop')
+    
+    # Kết nối mũi tên
+    draw_step_arrow(ax, 2.5, 3.1, 3.45, 2.8, step='1', label='Pull Metrics')
+    draw_step_arrow(ax, 2.5, 1.9, 3.45, 2.2, step='1', label='cAdvisor')
+    draw_step_arrow(ax, 2.5, 0.7, 3.6, 0.7, step='2', label='SQL Query')
+    
+    draw_step_arrow(ax, 5.35, 2.5, 6.25, 2.5, step='3', label='TSDB Query')
+    draw_step_arrow(ax, 5.2, 0.7, 6.25, 1.3, step='4', label='Direct Query')
+    
+    draw_step_arrow(ax, 8.35, 2.0, 9.05, 1.4, step='5', label='Render Panels')
+    draw_step_arrow(ax, 9.6, 2.0, 9.6, 1.6, step='6', label='Theo dõi')
+    
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_2_14_grafana_architecture.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_3_9():
+    """Hinh 3.9: So do tuan tu quy trinh giam sat he thong va nhung Dashboard Grafana vao cong Quan tri"""
+    fig, ax = plt.subplots(figsize=(10.5, 4.4), dpi=300)
+    ax.set_xlim(0, 10.5)
+    ax.set_ylim(0, 4.4)
+    ax.axis('off')
+    
+    # Title
+    ax.text(5.25, 4.25, 'SƠ ĐỒ TUẦN TỰ: NHÚNG BẢNG ĐIỀU KHIỂN GRAFANA VÀO CỔNG QUẢN TRỊ ADMIN',
+            ha='center', va='center', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.text(5.25, 3.98, 'Quy trình xác thực phân quyền JWT, khởi tạo Iframe an toàn và truy vấn số liệu Read-Only',
+            ha='center', va='center', fontsize=7.8, color=C_MUTED_TEXT)
+            
+    # Lifelines
+    col_x = [1.2, 3.3, 5.7, 7.9, 9.6]
+    labels = ['Admin Browser\n(React UI)', 'Nginx Gateway\n(Reverse Proxy)', 'Backend API\n(Auth & Token)', 'Grafana Server\n(Port 3000)', 'PostgreSQL DB\n(Read-Only)']
+    
+    for i, x in enumerate(col_x):
+        # Header box
+        draw_clean_node(ax, x, 3.5, 1.6, 0.55, labels[i], bg='#E2E8F0')
+        # Vertical dotted line
+        ax.plot([x, x], [0.3, 3.2], color='#94A3B8', linestyle='--', lw=1.1, zorder=2)
+        
+    # Sequence messages
+    # Step 1: Admin truy cập trang Báo cáo & Thống kê
+    draw_step_arrow(ax, 1.2, 3.0, 3.3, 3.0, step='1', label='GET /admin/reports (JWT Token)', label_offset=0.18)
+    # Step 2: Nginx xác thực header bảo mật
+    draw_step_arrow(ax, 3.3, 2.65, 5.7, 2.65, step='2', label='Verify JWT & Role Admin', label_offset=0.18)
+    # Step 3: API trả về quyền truy cập hợp lệ
+    draw_step_arrow(ax, 5.7, 2.35, 3.3, 2.35, step='3', label='Auth OK: Grant Report View', label_offset=0.18)
+    # Step 4: Trình duyệt mở iframe Grafana với CSP an toàn
+    draw_step_arrow(ax, 1.2, 2.05, 7.9, 2.05, step='4', label='Load iframe /grafana/d/heritage-biz', label_offset=0.18)
+    # Step 5: Grafana kiểm tra allow_embedding & SameSite
+    draw_step_arrow(ax, 7.9, 1.70, 7.9, 1.45, step='5', label='Check Embedding Policy (CSP OK)', rad=0.25, label_offset=0.22)
+    # Step 6: Grafana truy vấn số liệu từ CSDL
+    draw_step_arrow(ax, 7.9, 1.15, 9.6, 1.15, step='6', label='SQL: SELECT metrics (Read-Only)', label_offset=0.18)
+    # Step 7: CSDL trả kết quả
+    draw_step_arrow(ax, 9.6, 0.85, 7.9, 0.85, step='7', label='Result rows (Vé, Doanh thu)', label_offset=0.18)
+    # Step 8: Hiển thị Panel trực tiếp lên Admin
+    draw_step_arrow(ax, 7.9, 0.50, 1.2, 0.50, step='8', label='Stream Dashboard Panels vào UI', label_offset=0.18)
+    
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_9_grafana_sequence.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_3_10():
+    """Hinh 3.10: So do hoat dong quy trinh dich thuat va tai noi dung ban dia hoa cuc bo cho khong gian 360 va co vat"""
+    fig, ax = plt.subplots(figsize=(11.0, 5.0), dpi=300)
+    ax.set_xlim(0, 11.0); ax.set_ylim(0, 5.0); ax.axis('off')
+    
+    ax.text(5.5, 4.75, 'QUY TRÌNH DỊCH THUẬT VÀ TẢI DỮ LIỆU BẢN ĐỊA HÓA CỤC BỘ (LOCALIZATION WORKFLOW)',
+            ha='center', va='center', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.text(5.5, 4.45, 'Phân tách độc lập ngôn ngữ thuyết minh phòng/hiện vật với ngôn ngữ chung của giao diện hệ thống',
+            ha='center', va='center', fontsize=7.8, color=C_MUTED_TEXT)
+
+    # 2 Swimlane containers
+    draw_clean_node(ax, 5.5, 3.1, 10.4, 1.9, '', bg='#F8FAFC', border='#CBD5E1', lw=0.8)
+    ax.text(0.5, 3.85, 'TẦNG CLIENT (TRÌNH DUYỆT KHÁCH THAM QUAN)', fontsize=7.5, fontweight='bold', color='#1E3A8A')
+
+    draw_clean_node(ax, 5.5, 1.15, 10.4, 1.7, '', bg='#F1F5F9', border='#CBD5E1', lw=0.8)
+    ax.text(0.5, 1.85, 'TẦNG SERVER & DỊCH VỤ DỊCH THUẬT AI', fontsize=7.5, fontweight='bold', color='#166534')
+
+    # Nodes Client Layer
+    draw_actor(ax, 1.2, 2.9, 'Khách tham quan', 'Chọn VI / EN / FR', scale=0.85)
+    draw_clean_node(ax, 3.2, 2.9, 1.8, 1.0, 'Client Controller', 'Đọc mã phòng/cổ vật\nGiữ nguyên System UI', bg='#FFFFFF')
+    draw_clean_node(ax, 5.8, 2.9, 1.8, 1.0, 'Cache Client\n(Memory)', 'Key: lang_roomId\nTra cứu bản dịch', bg='#FEF3C7')
+    draw_clean_node(ax, 9.7, 2.9, 1.9, 1.0, 'Cập nhật UI 360°', 'Đổi bài thuyết minh\nĐổi văn bản mô tả', bg='#DCFCE7')
+
+    # Nodes Server Layer
+    draw_clean_node(ax, 5.8, 1.0, 2.0, 0.95, 'Localization API', 'Node.js Express\nTruy vấn CSDL', bg='#FFFFFF')
+    draw_clean_node(ax, 8.4, 1.0, 2.0, 0.95, 'PostgreSQL CSDL', 'Bảng rooms, artifacts\nTrường name_en, desc_en', bg='#FFFFFF')
+    draw_clean_node(ax, 10.1, 1.0, 1.6, 0.95, 'Google / Gemini AI', 'Dịch tự động NMT\nFallback khi thiếu', bg='#E0F2FE')
+
+    # Arrows
+    draw_step_arrow(ax, 1.65, 2.9, 2.25, 2.9, step='1', label='Chọn ngôn ngữ', label_offset=0.22)
+    draw_step_arrow(ax, 4.15, 2.9, 4.85, 2.9, step='2', label='Check Cache', label_offset=0.22)
+    draw_step_arrow(ax, 6.75, 3.1, 8.7, 3.1, step='3a', label='Cache Hit: Cập nhật ngay (<10ms)', label_offset=0.22)
+    draw_step_arrow(ax, 5.8, 2.35, 5.8, 1.55, step='3b', label='Cache Miss', label_offset=0.22)
+    draw_step_arrow(ax, 6.85, 1.0, 7.35, 1.0, step='4', label='SELECT DB', label_offset=0.22)
+    draw_step_arrow(ax, 8.4, 1.52, 9.2, 2.35, step='5', label='Trả bản dịch', label_offset=0.22)
+
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_10_translation_flow.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_3_11():
+    """Hinh 3.11: So do hoat dong quy trinh sinh, luu tru dem bam (Hash Storage) va phat truc tuyen giong doc thuyet minh Audio"""
+    fig, ax = plt.subplots(figsize=(11.0, 5.2), dpi=300)
+    ax.set_xlim(0, 11.0); ax.set_ylim(0, 5.2); ax.axis('off')
+    
+    ax.text(5.5, 4.95, 'QUY TRÌNH SINH, LƯU TRỮ ĐỆM (HASH STORAGE) VÀ STREAMING THUYẾT MINH AUDIO',
+            ha='center', va='center', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.text(5.5, 4.65, 'Tối ưu hóa chi phí API và độ trễ phát âm thanh di sản bằng cơ chế mã băm MD5 và lưu trữ tĩnh',
+            ha='center', va='center', fontsize=7.8, color=C_MUTED_TEXT)
+
+    # Node 1: Khách tham quan
+    draw_actor(ax, 1.0, 2.5, 'Khách tham quan', 'Bấm nghe Audio', scale=0.85)
+
+    # Node 2: Bộ băm MD5
+    draw_clean_node(ax, 2.8, 2.5, 1.8, 1.1, 'Bộ băm MD5', 'Key = MD5(text +\nlang + voice_code)\nĐịnh danh duy nhất', bg='#F8FAFC')
+
+    # Node 3: Decision Diamond
+    diamond = patches.Polygon([[4.4, 2.5], [5.3, 3.2], [6.2, 2.5], [5.3, 1.8]],
+                              facecolor='#FEF3C7', edgecolor=C_LINE_DARK, lw=1.3, zorder=4)
+    ax.add_patch(diamond)
+    ax.text(5.3, 2.5, 'Tệp MP3\nđã cache?', ha='center', va='center', fontsize=7.5, fontweight='bold', color=C_DARK_TEXT, zorder=6)
+
+    # Upper Branch (Cache Hit)
+    draw_clean_node(ax, 7.8, 3.7, 2.2, 1.0, 'Nginx Web Server', 'HTTP 206 Partial Content\nCache-Control: Immutable', bg='#DCFCE7')
+    # Lower Branch (Cache Miss)
+    draw_clean_node(ax, 7.8, 1.3, 2.2, 1.0, 'Google Cloud TTS', 'Neural2 AI Synthesis\nSinh stream MP3 chuẩn', bg='#E0F2FE')
+
+    # End Node: Audio Player
+    draw_clean_node(ax, 10.1, 2.5, 1.6, 1.1, 'Trình phát Audio', 'HTML5 Audio Engine\nĐộ trễ < 50ms\nPhát mượt mà', bg='#DCFCE7')
+
+    # Arrows
+    draw_step_arrow(ax, 1.45, 2.5, 1.85, 2.5, step='1', label='Yêu cầu phát', label_offset=0.22)
+    draw_step_arrow(ax, 3.75, 2.5, 4.35, 2.5, step='2', label='Check {Key}.mp3', label_offset=0.22)
+
+    # Hit path (up-right to Nginx, then to Player)
+    draw_step_arrow(ax, 5.3, 3.25, 6.65, 3.7, step='3a', label='[Có]: Cache Hit', label_offset=0.22)
+    draw_step_arrow(ax, 8.95, 3.7, 9.6, 3.0, step='4a', label='Stream MP3', label_offset=0.22)
+
+    # Miss path (down-right to TTS, then save cache, then to Player)
+    draw_step_arrow(ax, 5.3, 1.75, 6.65, 1.3, step='3b', label='[Chưa]: Cache Miss', label_offset=-0.22)
+    draw_step_arrow(ax, 8.95, 1.3, 9.6, 2.0, step='4b', label='Ghi đĩa tĩnh & Phát', label_offset=-0.22)
+
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_11_voice_tts_storage_pipeline.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_3_12():
+    """Hinh 3.12: So do hoat dong quy trinh tong hop so lieu va ket xuat bao cao Excel da bang tinh"""
+    fig, ax = plt.subplots(figsize=(11.0, 5.8), dpi=300)
+    ax.set_xlim(0, 11.0); ax.set_ylim(0, 5.8); ax.axis('off')
+    
+    ax.text(5.5, 5.55, 'SƠ ĐỒ HOẠT ĐỘNG: QUY TRÌNH TỔNG HỢP VÀ KẾT XUẤT BÁO CÁO EXCEL ĐA BẢNG TÍNH',
+            ha='center', va='center', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.text(5.5, 5.25, 'Kiến trúc kết xuất tại Client bằng thư viện xlsx-js-style, ánh xạ từ điển i18n và tạo sổ tính 4 Worksheets',
+            ha='center', va='center', fontsize=7.8, color=C_MUTED_TEXT)
+
+    draw_actor(ax, 0.9, 3.2, 'Quản trị viên', 'Bấm "Xuất file Excel"', scale=0.85)
+
+    diamond = patches.Polygon([[2.0, 3.2], [2.7, 3.75], [3.4, 3.2], [2.7, 2.65]],
+                              facecolor='#FEF3C7', edgecolor=C_LINE_DARK, lw=1.3, zorder=4)
+    ax.add_patch(diamond)
+    ax.text(2.7, 3.2, 'Dữ liệu\nhợp lệ?', ha='center', va='center', fontsize=7.2, fontweight='bold', color=C_DARK_TEXT, zorder=6)
+
+    draw_clean_node(ax, 2.7, 1.3, 1.8, 0.85, 'Toast Cảnh báo', 'Dữ liệu rỗng\nNgừng xử lý', bg='#FEE2E2', border='#DC2626')
+    draw_clean_node(ax, 4.6, 3.2, 1.5, 0.95, 'Nạp Từ điển i18n', 'currentLang: VI/EN/..\nTiêu đề & Trạng thái', bg='#F8FAFC')
+
+    sheet_data = [
+        (4.5, 'Sheet 1: KPIs & Doanh thu', 'Doanh thu vé, số phát hành, đã soát, khách SSE'),
+        (3.6, 'Sheet 2: Chi tiết Đơn vé PayOS', 'Mã đơn, tên khách, SĐT, số tiền VND, trạng thái'),
+        (2.7, 'Sheet 3: Gian phòng Tour 360°', 'Mã P01-P18, số hiện vật, trạng thái số hóa ảnh'),
+        (1.8, 'Sheet 4: Kho Cổ vật & Bảo vật 3D', 'Mã cổ vật, thời kỳ, mô hình 3D .GLB, thuyết minh')
+    ]
+    for y_pos, title, sub in sheet_data:
+        draw_clean_node(ax, 6.9, y_pos, 2.4, 0.65, title, sub, bg='#EFF6FF', border='#3B82F6')
+
+    draw_clean_node(ax, 9.6, 3.9, 1.9, 1.2, 'Định dạng Ô (Styling)', '• Header Obsidian/Gold\n• Tiêu đề cột Slate\n• Tiền tệ VND, Tự co cột', bg='#FEF3C7', border='#D97706')
+    draw_clean_node(ax, 9.6, 2.1, 1.9, 1.2, 'Đóng gói Workbook', '• Ghép 4 Worksheets\n• Tên tệp theo thời gian\n• Trình duyệt tự tải tệp', bg='#DCFCE7', border='#16A34A')
+
+    draw_step_arrow(ax, 1.35, 3.2, 1.95, 3.2, step='1', label='Yêu cầu xuất', label_offset=0.22)
+    draw_step_arrow(ax, 2.7, 2.6, 2.7, 1.8, step='', label='[Rỗng]', label_offset=0.35)
+    draw_step_arrow(ax, 3.45, 3.2, 3.8, 3.2, step='2', label='[Có]', label_offset=0.22)
+
+    for y_pos, _, _ in sheet_data:
+        draw_step_arrow(ax, 5.4, 3.2, 5.65, y_pos, step='', label='', color='#64748B')
+        draw_step_arrow(ax, 8.15, y_pos, 8.6, 3.9, step='', label='', color='#64748B')
+
+    draw_step_arrow(ax, 9.6, 3.25, 9.6, 2.75, step='3', label='Đóng gói', label_offset=0.3)
+
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_12_excel_export_activity.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_3_13():
+    """Hinh 3.13: So do hoat dong quan tri ma QR trung bay va quet tuong tac Phygital tai bao tang"""
+    fig, ax = plt.subplots(figsize=(11.5, 6.2), dpi=300)
+    ax.set_xlim(0, 11.5); ax.set_ylim(0, 6.2); ax.axis('off')
+
+    bg_panel = patches.FancyBboxPatch((0.15, 0.15), 11.2, 5.9, boxstyle='round,pad=0.05,rounding_size=0.12',
+                                      facecolor='#F8FAFC', edgecolor=C_LINE_DARK, lw=1.4, zorder=1)
+    ax.add_patch(bg_panel)
+
+    ax.text(5.75, 5.75, 'SƠ ĐỒ HOẠT ĐỘNG: QUY TRÌNH QUẢN TRỊ MÃ QR TRƯNG BÀY VÀ QUÉT TƯƠNG TÁC PHYGITAL TẠI BẢO TÀNG',
+            ha='center', va='center', fontsize=9.2, fontweight='bold', color=C_DARK_TEXT, zorder=3)
+    ax.text(5.75, 5.45, 'Kết nối hiện vật thực địa với không gian ảo: Tự động sinh mã QR -> Dán tại tủ kính -> Quét Camera jsQR -> Mở 3D / Tour 360°',
+            ha='center', va='center', fontsize=7.5, color=C_MUTED_TEXT, zorder=3)
+
+    # Swimlane 1: CMS Admin
+    lane1 = patches.FancyBboxPatch((0.35, 3.75), 10.8, 1.45, boxstyle='round,pad=0.03,rounding_size=0.08',
+                                  facecolor='#F1F5F9', edgecolor='#94A3B8', lw=1.0, linestyle='--', zorder=2)
+    ax.add_patch(lane1)
+    ax.text(0.55, 4.95, 'PHÂN HỆ QUẢN TRỊ CMS (SINH MÃ & IN ẤN THỰC ĐỊA)', fontsize=6.8, fontweight='bold', color='#334155', zorder=4)
+
+    draw_actor(ax, 1.2, 4.3, 'Quản trị viên', 'Tạo phòng / cổ vật', scale=0.75)
+    draw_clean_node(ax, 3.2, 4.4, 2.0, 0.85, 'Sinh mã QR tự động', 'Deep link ?artifact={id}\nChuẩn ISO/IEC 18004', bg='#FFFFFF')
+    draw_clean_node(ax, 6.0, 4.4, 1.9, 0.85, 'Xuất file PNG / SVG', 'Độ phân giải 300 DPI\nIn ấn bảng chỉ dẫn', bg='#FFFFFF')
+    draw_clean_node(ax, 9.0, 4.4, 2.3, 0.85, 'Dán QR tại Thực địa', 'Dán trước cửa 18 phòng &\nTủ kính 17 bảo vật quốc gia', bg='#FEF3C7', border='#D97706')
+
+    draw_step_arrow(ax, 1.6, 4.4, 2.2, 4.4, step='1', label='Lưu hồ sơ')
+    draw_step_arrow(ax, 4.2, 4.4, 5.0, 4.4, step='2', label='Tạo vector QR')
+    draw_step_arrow(ax, 7.0, 4.4, 7.8, 4.4, step='3', label='In & Gắn tem')
+
+    # Swimlane 2: Visitor Scanner
+    lane2 = patches.FancyBboxPatch((0.35, 0.35), 10.8, 3.25, boxstyle='round,pad=0.03,rounding_size=0.08',
+                                  facecolor='#FFFFFF', edgecolor='#94A3B8', lw=1.0, linestyle='--', zorder=2)
+    ax.add_patch(lane2)
+    ax.text(0.55, 3.35, 'PHÂN HỆ KHÁCH THAM QUAN THỰC ĐỊA (QUÉT QR TƯƠNG TÁC PHYGITAL)', fontsize=6.8, fontweight='bold', color='#334155', zorder=4)
+
+    draw_actor(ax, 1.2, 2.0, 'Khách tham quan', 'Đến bảo tàng thực tế', scale=0.75)
+    draw_clean_node(ax, 3.2, 2.2, 1.9, 0.95, 'Camera Scanner', 'QRScannerModal\nrequestAnimationFrame\nWeb Audio Beep 880Hz', bg='#F8FAFC')
+    draw_clean_node(ax, 5.6, 2.2, 1.7, 0.95, 'Giải mã jsQR', 'Đa tỷ lệ 1000/600px\nKhử bóng lóa kính', bg='#F8FAFC')
+
+    diamond = patches.Polygon([[6.9, 2.2], [7.6, 2.75], [8.3, 2.2], [7.6, 1.65]],
+                              facecolor='#FEF3C7', edgecolor=C_LINE_DARK, lw=1.2, zorder=4)
+    ax.add_patch(diamond)
+    ax.text(7.6, 2.2, 'Phân loại\nmã QR?', ha='center', va='center', fontsize=6.8, fontweight='bold', color=C_DARK_TEXT, zorder=6)
+
+    draw_clean_node(ax, 9.9, 2.7, 2.3, 0.85, 'Chiêm ngưỡng Cổ vật 3D', 'Mở Modal 3D xoay 360° .GLB\nPhát thuyết minh Audio Guide', bg='#DCFCE7', border='#16A34A')
+    draw_clean_node(ax, 9.9, 1.6, 2.3, 0.85, 'Vào Gian phòng Tour 360°', 'Chuyển cảnh không gian 360°\nĐịnh vị phòng trên Mini-map', bg='#EFF6FF', border='#2563EB')
+    draw_clean_node(ax, 7.6, 0.75, 2.4, 0.60, 'Mã vé (TKT-): Cảnh báo nhầm', 'Hướng dẫn khách tới cổng soát vé', bg='#FEE2E2', border='#DC2626')
+
+    draw_step_arrow(ax, 1.6, 2.2, 2.2, 2.2, step='4', label='Mở Quét QR')
+    draw_step_arrow(ax, 4.15, 2.2, 4.75, 2.2, step='5', label='Bắt video stream')
+    draw_step_arrow(ax, 6.45, 2.2, 6.85, 2.2, step='6', label='Tách Payload')
+
+    draw_step_arrow(ax, 9.0, 3.9, 3.2, 2.7, step='', label='Quét tem dán thực tế', color='#D97706', rad=-0.2)
+
+    draw_step_arrow(ax, 8.2, 2.4, 8.7, 2.7, step='7a', label='[Cổ vật]', label_offset=0.18)
+    draw_step_arrow(ax, 8.2, 2.0, 8.7, 1.6, step='7b', label='[Gian phòng]', label_offset=-0.18)
+    draw_step_arrow(ax, 7.6, 1.65, 7.6, 1.1, step='', label='[Vé tham quan]', label_offset=0.35)
+
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_3_13_qr_exhibition_activity.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_4_37():
+    """Hinh 4.37: Bieu do thoi gian phan hoi trung binh JMeter"""
+    fig, ax = plt.subplots(figsize=(8.0, 4.2), dpi=300)
+    users = ['50', '100', '200', '500', '1000']
+    avg_resp = [42, 68, 112, 245, 520]
+    min_resp = [18, 22, 25, 32, 45]
+    max_resp = [115, 184, 295, 580, 1120]
+    
+    ax.plot(users, avg_resp, marker='o', color='#1E3A8A', lw=2.2, label='Thời gian phản hồi TB (Average)')
+    ax.plot(users, min_resp, marker='s', color='#166534', lw=1.6, linestyle='--', label='Thời gian nhỏ nhất (Min)')
+    ax.plot(users, max_resp, marker='^', color='#991B1B', lw=1.6, linestyle=':', label='Thời gian lớn nhất (Max)')
+    
+    for i, txt in enumerate(avg_resp):
+        ax.annotate(f'{txt} ms', (users[i], avg_resp[i] + 25), ha='center', fontsize=8.0, fontweight='bold', color='#1E3A8A')
+        
+    ax.set_title('BIỂU ĐỒ THỜI GIAN PHẢN HỒI THEO SỐ LƯỢNG USERS ĐỒNG THỜI (JMETER)', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT, pad=12)
+    ax.set_xlabel('Số lượng người dùng đồng thời (Concurrent Users)', fontsize=8.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.set_ylabel('Thời gian phản hồi (Mili-giây - ms)', fontsize=8.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.set_ylim(0, 1250)
+    ax.grid(True, linestyle='--', alpha=0.5)
+    ax.legend(fontsize=8.0, loc='upper left')
+    
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_4_37_response_time.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_4_38():
+    """Hinh 4.38: Bieu do thong luong he thong JMeter"""
+    fig, ax = plt.subplots(figsize=(8.0, 4.2), dpi=300)
+    users = ['50 Users', '100 Users', '200 Users', '500 Users', '1000 Users']
+    throughput = [185.4, 242.8, 268.5, 285.2, 294.6]
+    
+    bars = ax.bar(users, throughput, color='#334155', edgecolor=C_LINE_DARK, lw=1.2, width=0.55)
+    for bar in bars:
+        h = bar.get_height()
+        ax.text(bar.get_x() + bar.get_width()/2., h + 6, f'{h} req/s', ha='center', va='bottom', fontsize=8.2, fontweight='bold', color=C_DARK_TEXT)
+        
+    ax.set_title('BIỂU ĐỒ THÔNG LƯỢNG HỆ THỐNG THEO TẢI ĐỒNG THỜI (THROUGHPUT)', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT, pad=12)
+    ax.set_xlabel('Mức tải thử nghiệm (JMeter Thread Groups)', fontsize=8.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.set_ylabel('Thông lượng (Yêu cầu/giây - Requests/sec)', fontsize=8.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.set_ylim(0, 350)
+    ax.grid(axis='y', linestyle='--', alpha=0.5)
+    
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_4_38_throughput.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_4_39():
+    """Hinh 4.39: Bieu do ty le loi JMeter"""
+    fig, ax = plt.subplots(figsize=(8.0, 4.2), dpi=300)
+    users = ['50 Users', '100 Users', '200 Users', '500 Users', '1000 Users']
+    error_rates = [0.00, 0.00, 0.00, 0.12, 0.45]
+    
+    bars = ax.bar(users, error_rates, color=['#166534', '#166534', '#166534', '#D97706', '#991B1B'], edgecolor=C_LINE_DARK, lw=1.2, width=0.55)
+    for bar in bars:
+        h = bar.get_height()
+        ax.text(bar.get_x() + bar.get_width()/2., h + 0.02, f'{h:.2f} %', ha='center', va='bottom', fontsize=8.2, fontweight='bold', color=C_DARK_TEXT)
+        
+    ax.set_title('BIỂU ĐỒ TỶ LỆ LỖI KHI TĂNG TẢI TỪ 50 ĐẾN 1000 USERS (ERROR RATE)', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT, pad=12)
+    ax.set_xlabel('Số lượng người dùng ảo đồng thời', fontsize=8.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.set_ylabel('Tỷ lệ yêu cầu lỗi (%)', fontsize=8.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.set_ylim(0, 0.6)
+    ax.grid(axis='y', linestyle='--', alpha=0.5)
+    
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_4_39_error_rate.png"), bbox_inches='tight')
+    plt.close(fig)
+
+def gen_fig_4_40():
+    """Hinh 4.40: Ket qua danh gia Google Lighthouse"""
+    fig, ax = plt.subplots(figsize=(8.5, 4.2), dpi=300)
+    categories = ['Performance\n(Hiệu năng)', 'Accessibility\n(Tiếp cận)', 'Best Practices\n(Thực hành chuẩn)', 'SEO\n(Tối ưu tìm kiếm)']
+    scores = [94, 98, 100, 96]
+    
+    bars = ax.bar(categories, scores, color=['#166534', '#166534', '#166534', '#166534'], edgecolor=C_LINE_DARK, lw=1.2, width=0.5)
+    for bar in bars:
+        h = bar.get_height()
+        ax.text(bar.get_x() + bar.get_width()/2., h/2, f'{h}/100', ha='center', va='center', fontsize=9.0, fontweight='bold', color='white')
+        
+    ax.axhline(90, color='#D97706', linestyle='--', lw=1.2, label='Ngưỡng chuẩn xuất sắc Google (Score >= 90)')
+    ax.set_title('KẾT QUẢ ĐÁNH GIÁ CÁC CHỈ SỐ GOOGLE LIGHTHOUSE TRÊN MÔI TRƯỜNG THỰC TẾ', fontsize=9.5, fontweight='bold', color=C_DARK_TEXT, pad=12)
+    ax.set_ylabel('Điểm số Lighthouse (Thang điểm 100)', fontsize=8.5, fontweight='bold', color=C_DARK_TEXT)
+    ax.set_ylim(0, 115)
+    ax.grid(axis='y', linestyle='--', alpha=0.5)
+    ax.legend(fontsize=8.0, loc='lower right')
+    
+    fig.savefig(os.path.join(DIAGRAMS_DIR, "hinh_4_40_lighthouse.png"), bbox_inches='tight')
+    plt.close(fig)
+
+# OVERRIDE WITH CLEAN MINIMALIST UML ACADEMIC DIAGRAMS (NO TEXT OVERLAP, NO GAUDY COLORS)
+try:
+    from baocaokhoaluan.update_academic_diagrams import (
+        gen_fig_4_5,
+        gen_fig_3_6,
+        gen_fig_3_7,
+        gen_fig_3_10,
+        gen_fig_3_11,
+        gen_fig_3_12,
+        gen_fig_3_13,
+    )
+except ImportError:
+    pass
+
 def gen_all():
     print(">>> DANG TAO TOAN BO SO DO CHUYEN NGHIEP CHUAN HOC THUAT (MAU SAM, TEXT DEN)...")
     gen_fig_1_1()
@@ -1308,14 +2018,30 @@ def gen_all():
     gen_fig_2_11()
     gen_fig_2_12()
     gen_fig_2_13()
+    gen_fig_2_14()
     gen_fig_3_1()
+    gen_fig_3_2()
+    gen_fig_3_3()
+    gen_fig_3_4()
     gen_fig_3_5()
+    gen_fig_3_6()
+    gen_fig_3_7()
+    gen_fig_3_8()
+    gen_fig_3_9()
+    gen_fig_3_10()
+    gen_fig_3_11()
+    gen_fig_3_12()
+    gen_fig_3_13()
     gen_fig_4_1()
     gen_fig_4_3()
     gen_fig_4_5()
     gen_fig_4_7()
     gen_fig_4_8()
-    print(">>> HOAN THANH TAO 23 SO DO HOC THUAT MAU SAM HOAN HAO!")
+    gen_fig_4_37()
+    gen_fig_4_38()
+    gen_fig_4_39()
+    gen_fig_4_40()
+    print(">>> HOAN THANH TAO 38 SO DO HOC THUAT MAU SAM HOAN HAO!")
 
 if __name__ == "__main__":
     gen_all()

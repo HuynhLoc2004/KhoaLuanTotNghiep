@@ -1,0 +1,352 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": true,
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 1,
+      "title": "TỔNG QUAN CHỈ SỐ DOANH THU & HOẠT ĐỘNG",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-ReadOnly" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "fixedColor": "#D4A017", "mode": "fixed" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "#D4A017", "value": null }]
+          },
+          "unit": "currencyVND"
+        }
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 1 },
+      "id": 2,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "text": {
+          "titleSize": 12,
+          "valueSize": 24
+        },
+        "textMode": "auto"
+      },
+      "pluginVersion": "10.4.0",
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "PostgreSQL-ReadOnly" },
+          "format": "table",
+          "rawSql": "SELECT COALESCE(SUM(total_amount), 0) as total FROM orders WHERE status = 'paid';",
+          "refId": "A"
+        }
+      ],
+      "title": "Tổng Doanh Thu Vé Đã Thanh Toán",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-ReadOnly" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "fixedColor": "#E5BA55", "mode": "fixed" },
+          "unit": "ticket"
+        }
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 1 },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "text": {
+          "titleSize": 12,
+          "valueSize": 24
+        },
+        "textMode": "auto"
+      },
+      "pluginVersion": "10.4.0",
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "PostgreSQL-ReadOnly" },
+          "format": "table",
+          "rawSql": "SELECT COALESCE(COUNT(*), 0) as total FROM museum_tickets;",
+          "refId": "A"
+        }
+      ],
+      "title": "Tổng Số Vé Đã Phát Hành",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-ReadOnly" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "fixedColor": "#C59B27", "mode": "fixed" },
+          "unit": "ticket"
+        }
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 1 },
+      "id": 4,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "text": {
+          "titleSize": 12,
+          "valueSize": 24
+        },
+        "textMode": "auto"
+      },
+      "pluginVersion": "10.4.0",
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "PostgreSQL-ReadOnly" },
+          "format": "table",
+          "rawSql": "SELECT COALESCE(COUNT(*), 0) as total FROM museum_tickets WHERE status = 'used';",
+          "refId": "A"
+        }
+      ],
+      "title": "Số Vé Đã Soát Vào Cổng",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "fixedColor": "#5794F2", "mode": "fixed" },
+          "unit": "short"
+        }
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 1 },
+      "id": 5,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "text": {
+          "titleSize": 12,
+          "valueSize": 24
+        },
+        "textMode": "auto"
+      },
+      "pluginVersion": "10.4.0",
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "Prometheus" },
+          "expr": "sum(museum_active_visitors) or vector(0)",
+          "refId": "A"
+        }
+      ],
+      "title": "Khách Tham Quan Trực Tuyến (SSE)",
+      "type": "stat"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "id": 6,
+      "title": "BIỂU ĐỒ DIỄN BIẾN DOANH THU & SỐ LƯỢNG VÉ THEO THỜI GIAN",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-ReadOnly" },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "gradientMode": "opacity",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "showPoints": "auto"
+          },
+          "unit": "currencyVND"
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Doanh thu (VNĐ)" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "#D4A017", "mode": "fixed" } },
+              { "id": "custom.axisPlacement", "value": "left" }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Số lượng vé" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "#5794F2", "mode": "fixed" } },
+              { "id": "custom.drawStyle", "value": "bars" },
+              { "id": "custom.fillOpacity", "value": 50 },
+              { "id": "custom.axisPlacement", "value": "right" },
+              { "id": "unit", "value": "ticket" }
+            ]
+          }
+        ]
+      },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 6 },
+      "id": 7,
+      "options": {
+        "legend": { "calcs": ["sum", "max"], "displayMode": "table", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "pluginVersion": "10.4.0",
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "PostgreSQL-ReadOnly" },
+          "format": "time_series",
+          "rawSql": "SELECT date_trunc('day', created_at) AS \"time\", COALESCE(SUM(total_amount), 0) AS \"Doanh thu (VNĐ)\" FROM orders WHERE status = 'paid' GROUP BY 1 ORDER BY 1;",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "postgres", "uid": "PostgreSQL-ReadOnly" },
+          "format": "time_series",
+          "rawSql": "SELECT date_trunc('day', created_at) AS \"time\", COUNT(*) AS \"Số lượng vé\" FROM museum_tickets GROUP BY 1 ORDER BY 1;",
+          "refId": "B"
+        }
+      ],
+      "title": "Diễn Biến Doanh Thu Bán Vé & Khách Đặt Vé",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 15 },
+      "id": 8,
+      "title": "CƠ CẤU ĐƠN HÀNG & DANH SÁCH GIAO DỊCH MỚI NHẤT",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-ReadOnly" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "mappings": [],
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "paid" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "#D4A017", "mode": "fixed" } },
+              { "id": "displayName", "value": "Đã thanh toán" }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "expired" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "#6E7681", "mode": "fixed" } },
+              { "id": "displayName", "value": "Hết hạn" }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "pending" },
+            "properties": [
+              { "id": "color", "value": { "fixedColor": "#E5BA55", "mode": "fixed" } },
+              { "id": "displayName", "value": "Chờ xử lý" }
+            ]
+          }
+        ]
+      },
+      "gridPos": { "h": 9, "w": 8, "x": 0, "y": 16 },
+      "id": 9,
+      "options": {
+        "displayLabels": ["percent", "name"],
+        "legend": { "displayMode": "table", "placement": "bottom", "values": ["value", "percent"] },
+        "pieType": "donut",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "tooltip": { "mode": "single", "sort": "none" }
+      },
+      "pluginVersion": "10.4.0",
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "PostgreSQL-ReadOnly" },
+          "format": "table",
+          "rawSql": "SELECT status as \"Trạng thái\", count(*) as \"Số đơn\" FROM orders GROUP BY status;",
+          "refId": "A"
+        }
+      ],
+      "title": "Tỷ Lệ Trạng Thái Đơn Đặt Vé (PayOS / VietQR)",
+      "type": "piechart"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "PostgreSQL-ReadOnly" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "custom": {
+            "align": "auto",
+            "cellOptions": { "type": "auto" },
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Số tiền" },
+            "properties": [
+              { "id": "unit", "value": "currencyVND" },
+              { "id": "color", "value": { "fixedColor": "#D4A017", "mode": "fixed" } },
+              { "id": "custom.align", "value": "right" }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Trạng thái" },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  { "options": { "paid": { "color": "#73BF69", "index": 0, "text": "Đã thanh toán" } }, "type": "value" },
+                  { "options": { "expired": { "color": "#8F8F8F", "index": 1, "text": "Hết hạn" } }, "type": "value" },
+                  { "options": { "pending": { "color": "#FF9900", "index": 2, "text": "Chờ xử lý" } }, "type": "value" }
+                ]
+              },
+              { "id": "custom.cellOptions", "value": { "type": "color-text" } },
+              { "id": "custom.align", "value": "center" }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Thời gian" },
+            "properties": [
+              { "id": "custom.align", "value": "center" }
+            ]
+          }
+        ]
+      },
+      "gridPos": { "h": 9, "w": 16, "x": 8, "y": 16 },
+      "id": 10,
+      "options": {
+        "footer": { "countRows": false, "fields": "", "reducer": ["sum"], "show": false },
+        "showHeader": true
+      },
+      "pluginVersion": "10.4.0",
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "PostgreSQL-ReadOnly" },
+          "format": "table",
+          "rawSql": "SELECT order_code as \"Mã Đơn\", customer_name as \"Khách hàng\", customer_phone as \"SĐT\", total_amount as \"Số tiền\", payment_method as \"Cổng TT\", status as \"Trạng thái\", to_char(created_at, 'HH24:MI DD/MM/YYYY') as \"Thời gian\" FROM orders ORDER BY created_at DESC LIMIT 10;",
+          "refId": "A"
+        }
+      ],
+      "title": "Danh Sách Đơn Hàng Đặt Vé Mới Nhất (PayOS / VietQR)",
+      "type": "table"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": ["museum", "analytics", "tickets", "heritage"],
+  "time": { "from": "now-30d", "to": "now" },
+  "timepicker": { "refresh_intervals": ["10s", "30s", "1m", "5m"] },
+  "timezone": "browser",
+  "title": "3. Thống kê Hoạt động & Nghiệp vụ Di sản",
+  "uid": "museum-analytics-03",
+  "version": 4
+}

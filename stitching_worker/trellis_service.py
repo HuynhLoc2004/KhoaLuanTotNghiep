@@ -170,10 +170,19 @@ def connect_to_trellis():
         else:
             token_kwargs_list = [{}]
 
+        try:
+            import httpx
+            httpx._config.DEFAULT_TIMEOUT_CONFIG = httpx.Timeout(300.0, connect=30.0)
+        except Exception:
+            pass
+
         for token_kwargs in token_kwargs_list:
             try:
                 log(f"Dang ket noi toi Space: {space_id} (kwargs: {list(token_kwargs.keys())})...")
-                client = Client(space_id, **token_kwargs)
+                try:
+                    client = Client(space_id, httpx_kwargs={"timeout": 300.0}, **token_kwargs)
+                except TypeError:
+                    client = Client(space_id, **token_kwargs)
                 log(f"[OK] Ket noi thanh cong toi {space_id}")
                 return client, handle_file
             except TypeError as te:
@@ -293,6 +302,14 @@ def generate_3d_with_trellis(image_path: str, output_glb_path: str, multiimage_p
                 api_name="/generate_and_extract_glb"
             )
         except Exception as inf_err:
+            inf_err_str = str(inf_err)
+            if any(k in inf_err_str.lower() for k in ["zerogpu", "quota", "exceeded", "429"]):
+                log(f"[TRELLIS Service] ⚠️ Hugging Face ZeroGPU Quota Exceeded: {inf_err_str}")
+                return {
+                    "success": False,
+                    "error": "Hết hạn mức ZeroGPU trên Hugging Face Spaces (Quota Exceeded). Vui lòng cập nhật HF_TOKEN hoặc đợi hồi phục hạn mức.",
+                    "raw_error": inf_err_str
+                }
             log(f"[WARN] Lan 1 tao GLB gap loi ({inf_err}), thu lai voi anh transparent truc tiep...")
             result = client.predict(
                 image=handle_file(working_image),
@@ -371,6 +388,11 @@ def generate_3d_with_trellis(image_path: str, output_glb_path: str, multiimage_p
 
     except Exception as e:
         error_msg = str(e)
+        if any(k in error_msg.lower() for k in ["zerogpu", "quota", "exceeded", "429"]):
+            log(f"[TRELLIS Service] ⚠️ Hugging Face ZeroGPU Quota: {error_msg}")
+            friendly = "Hết hạn mức ZeroGPU trên Hugging Face Spaces (Quota Exceeded). Vui lòng cập nhật HF_TOKEN hoặc đợi hồi phục hạn mức."
+            return {"success": False, "error": friendly, "raw_error": error_msg}
+
         import traceback
         log(f"[ERROR] Loi trong qua trinh tao 3D: {error_msg}")
         log(f"[ERROR] Traceback:\n{traceback.format_exc()}")

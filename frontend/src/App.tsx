@@ -1,46 +1,119 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, Suspense, lazy } from 'react';
 import './styles/theme.css';
 import './styles/admin.css';
 import './styles/artifacts.css';
-import { Sidebar } from './components/Sidebar';
-import { Header } from './components/Header';
-import { AdminRoomsPage } from './pages/admin/AdminRoomsPage';
-import { AdminPanoramaStudio } from './pages/admin/AdminPanoramaStudio';
-import { AdminLoginPage } from './pages/admin/AdminLoginPage';
-import { AdminArtifactsPage } from './pages/admin/AdminArtifactsPage';
-import { PublicArtifactView } from './pages/public/PublicArtifactView';
 import { MuseumRoom, AdminTab, Artifact, TopicItem } from './types';
-import { api, resolveMediaUrl } from './services/api';
-import { Loader2, AlertCircle, Landmark, RefreshCw, QrCode, Bot } from 'lucide-react';
+import { API_BASE, api, resolveMediaUrl } from './services/api';
+import { initNotificationSoundUnlock, playMessageChime } from './utils/notificationSound';
+import { Loader2, AlertCircle, Landmark, RefreshCw, QrCode, Bot, MessageSquare } from 'lucide-react';
 import { ToastProvider, useToast } from './components/Toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { SystemBrandingProvider, useSystemBranding } from './context/SystemBrandingContext';
 import { MaintenanceProvider, useMaintenance } from './context/MaintenanceContext';
 import { ClientMaintenanceView } from './components/client/ClientMaintenanceView';
-
-import { PocStitchingPage } from './pages/PocStitchingPage';
-import { AdminLanguagePage } from './pages/admin/AdminLanguagePage';
-import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
-import { AdminLogsPage } from './pages/admin/AdminLogsPage';
-import { AdminHomepageCMSPage } from './pages/admin/AdminHomepageCMSPage';
-import { AdminShowcasePage } from './pages/admin/AdminShowcasePage';
-import { AdminGuideCMSPage } from './pages/admin/AdminGuideCMSPage';
-import { AdminUsersPage } from './pages/admin/AdminUsersPage';
-import { AdminTicketsPage } from './pages/admin/AdminTicketsPage';
-import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
 import { ClientTranslationProvider, useClientTranslation } from './context/ClientTranslationContext';
 import { ClientHomePage } from './pages/client/ClientHomePage';
-import { ClientTourView } from './pages/client/ClientTourView';
-import { ClientRoomsPage } from './pages/client/ClientRoomsPage';
-import { ClientArtifactsPage } from './pages/client/ClientArtifactsPage';
-import { ClientGuidePage } from './pages/client/ClientGuidePage';
-import { ClientLoginOtpModal } from './components/client/ClientLoginOtpModal';
-import { QRScannerModal } from './components/client/QRScannerModal';
-import { GaussianSplatRoomViewer } from './components/GaussianSplatRoomViewer';
-import { ClientAIAssistantModal } from './components/client/ClientAIAssistantModal';
-import { UserProfilePage } from './pages/client/UserProfilePage';
-import { ClientTicketBookingPage } from './pages/client/ClientTicketBookingPage';
+
+// Lazy-load các trang phụ & khu vực Admin/3D để giảm kích thước bundle ban đầu (tối ưu FCP/LCP Lighthouse)
+const Sidebar = lazy(() => import('./components/Sidebar').then((m) => ({ default: m.Sidebar })));
+const Header = lazy(() => import('./components/Header').then((m) => ({ default: m.Header })));
+const AdminRoomsPage = lazy(() => import('./pages/admin/AdminRoomsPage').then((m) => ({ default: m.AdminRoomsPage })));
+const AdminPanoramaStudio = lazy(() => import('./pages/admin/AdminPanoramaStudio').then((m) => ({ default: m.AdminPanoramaStudio })));
+const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })));
+const AdminArtifactsPage = lazy(() => import('./pages/admin/AdminArtifactsPage').then((m) => ({ default: m.AdminArtifactsPage })));
+const PublicArtifactView = lazy(() => import('./pages/public/PublicArtifactView').then((m) => ({ default: m.PublicArtifactView })));
+const PocStitchingPage = lazy(() => import('./pages/PocStitchingPage').then((m) => ({ default: m.PocStitchingPage })));
+const AdminLanguagePage = lazy(() => import('./pages/admin/AdminLanguagePage').then((m) => ({ default: m.AdminLanguagePage })));
+const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage })));
+const AdminLogsPage = lazy(() => import('./pages/admin/AdminLogsPage').then((m) => ({ default: m.AdminLogsPage })));
+const AdminHomepageCMSPage = lazy(() => import('./pages/admin/AdminHomepageCMSPage').then((m) => ({ default: m.AdminHomepageCMSPage })));
+const AdminShowcasePage = lazy(() => import('./pages/admin/AdminShowcasePage').then((m) => ({ default: m.AdminShowcasePage })));
+const AdminGuideCMSPage = lazy(() => import('./pages/admin/AdminGuideCMSPage').then((m) => ({ default: m.AdminGuideCMSPage })));
+const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })));
+const AdminTicketsPage = lazy(() => import('./pages/admin/AdminTicketsPage').then((m) => ({ default: m.AdminTicketsPage })));
+const AdminAnalyticsPage = lazy(() => import('./pages/admin/AdminAnalyticsPage').then((m) => ({ default: m.AdminAnalyticsPage })));
+const ClientTourView = lazy(() => import('./pages/client/ClientTourView').then((m) => ({ default: m.ClientTourView })));
+const ClientRoomsPage = lazy(() => import('./pages/client/ClientRoomsPage').then((m) => ({ default: m.ClientRoomsPage })));
+const ClientArtifactsPage = lazy(() => import('./pages/client/ClientArtifactsPage').then((m) => ({ default: m.ClientArtifactsPage })));
+const ClientGuidePage = lazy(() => import('./pages/client/ClientGuidePage').then((m) => ({ default: m.ClientGuidePage })));
+const ClientLoginOtpModal = lazy(() => import('./components/client/ClientLoginOtpModal').then((m) => ({ default: m.ClientLoginOtpModal })));
+const QRScannerModal = lazy(() => import('./components/client/QRScannerModal').then((m) => ({ default: m.QRScannerModal })));
+const GaussianSplatRoomViewer = lazy(() => import('./components/GaussianSplatRoomViewer').then((m) => ({ default: m.GaussianSplatRoomViewer })));
+const ClientAIAssistantModal = lazy(() => import('./components/client/ClientAIAssistantModal').then((m) => ({ default: m.ClientAIAssistantModal })));
+const ClientSupportChatModal = lazy(() => import('./components/client/ClientSupportChatModal').then((m) => ({ default: m.ClientSupportChatModal })));
+const AdminSupportChatPage = lazy(() => import('./pages/admin/AdminSupportChatPage').then((m) => ({ default: m.AdminSupportChatPage })));
+const UserProfilePage = lazy(() => import('./pages/client/UserProfilePage').then((m) => ({ default: m.UserProfilePage })));
+const ClientTicketBookingPage = lazy(() => import('./pages/client/ClientTicketBookingPage').then((m) => ({ default: m.ClientTicketBookingPage })));
+
+interface DraggableFloatingAIButtonProps {
+  onClick: () => void;
+}
+
+const DraggableFloatingAIButton: React.FC<DraggableFloatingAIButtonProps> = ({ onClick }) => {
+  const [positionY, setPositionY] = useState<number | null>(null);
+  const dragStartY = useRef<number | null>(null);
+  const startPosY = useRef<number | null>(null);
+  const isDragging = useRef<boolean>(false);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    dragStartY.current = e.touches[0].clientY;
+    const btnRect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    startPosY.current = btnRect.top;
+    isDragging.current = false;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (dragStartY.current === null || startPosY.current === null) return;
+    const deltaY = e.touches[0].clientY - dragStartY.current;
+    if (Math.abs(deltaY) > 5) {
+      isDragging.current = true;
+    }
+    const maxTop = window.innerHeight - 70;
+    const minTop = 60;
+    const newY = Math.max(minTop, Math.min(maxTop, startPosY.current + deltaY));
+    setPositionY(newY);
+  };
+
+  const handleTouchEnd = () => {
+    dragStartY.current = null;
+    startPosY.current = null;
+  };
+
+  const handleClick = (e: React.MouseEvent) => {
+    if (isDragging.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      isDragging.current = false;
+      return;
+    }
+    onClick();
+  };
+
+  return (
+    <button
+      type="button"
+      className="client-floating-ai-btn"
+      onClick={handleClick}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      style={
+        positionY !== null
+          ? { top: `${positionY}px`, bottom: 'auto' }
+          : undefined
+      }
+      title="Trò chuyện và hỏi đáp cùng Trợ lý Di sản Ảo AI (Chạm để mở, vuốt kéo để di chuyển)"
+      aria-label="Trợ lý AI"
+    >
+      <div className="client-floating-ai-icon-wrap">
+        <Bot size={20} />
+        <span className="client-floating-ai-pulse" />
+      </div>
+      <span className="client-floating-ai-label">Trợ lý AI</span>
+    </button>
+  );
+};
 
 const AppContent: React.FC = () => {
   const { user, isLoading: isAuthLoading } = useAuth();
@@ -65,6 +138,13 @@ const AppContent: React.FC = () => {
   const [isClientLoginModalOpen, setIsClientLoginModalOpen] = useState(false);
   const [isQRScannerOpen, setIsQRScannerOpen] = useState(false);
   const [isAIAssistantOpen, setIsAIAssistantOpen] = useState(false);
+  const [isSupportChatOpen, setIsSupportChatOpen] = useState(false);
+  const [clientSupportUnread, setClientSupportUnread] = useState(0);
+  const [adminSupportUnread, setAdminSupportUnread] = useState(0);
+
+  useEffect(() => {
+    initNotificationSoundUnlock();
+  }, []);
 
   // Client Portal luôn hoạt động ở chế độ Dark Mode di sản sang trọng (loại bỏ hoàn toàn Light Mode)
   const clientTheme = 'dark';
@@ -151,6 +231,92 @@ const AppContent: React.FC = () => {
 
   // Chế độ xem Tour 360 trực tiếp cho khách tham quan
   const [publicTourRoom, setPublicTourRoom] = useState<MuseumRoom | null>(null);
+
+  // Client: theo dõi tin nhắn phản hồi từ Quản lý realtime (kể cả khi đang đóng khung chat) + phát âm thanh
+  useEffect(() => {
+    if (isAdminRoute || !user?.id) {
+      setClientSupportUnread(0);
+      return;
+    }
+
+    let cancelled = false;
+    void api
+      .getMySupportChat(true)
+      .then((convo) => {
+        if (!cancelled) {
+          setClientSupportUnread(convo?.unreadByUser || 0);
+        }
+      })
+      .catch(() => {});
+
+    const es = new EventSource(`${API_BASE}/system/realtime-stream`);
+    const onSupportUpdate = (ev: MessageEvent) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        if (data?.userId && String(data.userId) === String(user.id)) {
+          if (!data.readReceipt && data.senderRole === 'admin') {
+            playMessageChime();
+          }
+          if (!isSupportChatOpen) {
+            void api
+              .getMySupportChat(true)
+              .then((convo) => {
+                if (!cancelled) {
+                  setClientSupportUnread(convo?.unreadByUser || 0);
+                }
+              })
+              .catch(() => {});
+          }
+        }
+      } catch { }
+    };
+
+    es.addEventListener('support_chat_updated', onSupportUpdate as EventListener);
+    return () => {
+      cancelled = true;
+      es.removeEventListener('support_chat_updated', onSupportUpdate as EventListener);
+      es.close();
+    };
+  }, [isAdminRoute, user?.id, isSupportChatOpen]);
+
+  // Admin: theo dõi tổng số tin nhắn khách hàng chưa đọc realtime (mọi trang admin) + phát âm thanh
+  useEffect(() => {
+    if (!isAdminRoute || user?.role !== 'admin') {
+      setAdminSupportUnread(0);
+      return;
+    }
+
+    let cancelled = false;
+    const refreshAdminUnread = () => {
+      void api
+        .getAdminSupportConversations()
+        .then((res) => {
+          if (!cancelled) {
+            setAdminSupportUnread(res.totalUnread || 0);
+          }
+        })
+        .catch(() => {});
+    };
+
+    refreshAdminUnread();
+    const es = new EventSource(`${API_BASE}/system/realtime-stream`);
+    const onSupportUpdate = (ev: MessageEvent) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        if (!data?.readReceipt && data?.senderRole === 'visitor') {
+          playMessageChime();
+        }
+      } catch { }
+      refreshAdminUnread();
+    };
+
+    es.addEventListener('support_chat_updated', onSupportUpdate as EventListener);
+    return () => {
+      cancelled = true;
+      es.removeEventListener('support_chat_updated', onSupportUpdate as EventListener);
+      es.close();
+    };
+  }, [isAdminRoute, user?.role]);
 
   // Kiểm tra nếu khách truy cập trực tiếp trang Hiện vật 3D (Quét mã QR hoặc URL /artifact/ID hoặc ?artifact=ID)
   const [publicArtifactId, setPublicArtifactId] = useState<string | null>(() => {
@@ -720,35 +886,58 @@ const AppContent: React.FC = () => {
           }}
         />
 
-        {/* Nút nổi Trợ lý Di sản Ảo AI ở góc dưới màn hình - ẩn khi modal trợ lý đang mở hoặc đang xem Tour 360 để tránh che khuất bản đồ và thanh điều khiển */}
-        {!isAIAssistantOpen && !publicTourRoom && (
-          <button
-            type="button"
-            className="client-floating-ai-btn"
-            onClick={() => setIsAIAssistantOpen(true)}
-            title="Trò chuyện và hỏi đáp cùng Trợ lý Di sản Ảo AI"
-            aria-label="Trợ lý AI"
-          >
-            <div className="client-floating-ai-icon-wrap">
-              <Bot size={20} />
-              <span className="client-floating-ai-pulse" />
-            </div>
-            <span className="client-floating-ai-label">Trợ lý AI</span>
-          </button>
+        {/* Nút nổi Trợ lý Di sản Ảo AI & Hỗ trợ Quản lý ở góc dưới màn hình */}
+        {!isAIAssistantOpen && !isSupportChatOpen && !publicTourRoom && (
+          <>
+            <button
+              type="button"
+              className="client-floating-ai-btn client-floating-support-btn"
+              onClick={() => setIsSupportChatOpen(true)}
+              title="Nhắn tin trực tiếp với Quản lý Bảo tàng (Yêu cầu đăng nhập)"
+              aria-label="Hỗ trợ quản lý"
+            >
+              <div className="client-floating-ai-icon-wrap">
+                <MessageSquare size={19} />
+              </div>
+              <span className="client-floating-ai-label">Hỗ trợ quản lý</span>
+              {clientSupportUnread > 0 && (
+                <span className="client-support-unread-badge" aria-label={`${clientSupportUnread} tin nhắn chưa đọc`}>
+                  {clientSupportUnread > 9 ? '9+' : clientSupportUnread}
+                </span>
+              )}
+            </button>
+            <DraggableFloatingAIButton onClick={() => setIsAIAssistantOpen(true)} />
+          </>
         )}
 
+        {/* Cửa sổ Nhắn tin trực tiếp Quản lý Bảo tàng (Login-gated) */}
+        <Suspense fallback={null}>
+          <ClientSupportChatModal
+            isOpen={isSupportChatOpen}
+            onClose={() => setIsSupportChatOpen(false)}
+            user={user}
+            onRequestLogin={() => {
+              setIsSupportChatOpen(false);
+              setIsClientLoginModalOpen(true);
+            }}
+            onUnreadChange={setClientSupportUnread}
+          />
+        </Suspense>
+
         {/* Cửa sổ Trợ lý Di sản Ảo AI */}
-        <ClientAIAssistantModal
-          isOpen={isAIAssistantOpen}
-          onClose={() => setIsAIAssistantOpen(false)}
-          allRooms={rooms}
-          onOpenRoomTour={(roomId) => {
-            const targetRoom = rooms.find((r) => r.id === roomId);
-            if (targetRoom) {
-              setPublicTourRoom(targetRoom);
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          <ClientAIAssistantModal
+            isOpen={isAIAssistantOpen}
+            onClose={() => setIsAIAssistantOpen(false)}
+            allRooms={rooms}
+            onOpenRoomTour={(roomId) => {
+              const targetRoom = rooms.find((r) => r.id === roomId);
+              if (targetRoom) {
+                setPublicTourRoom(targetRoom);
+              }
+            }}
+          />
+        </Suspense>
       </>
     );
   }
@@ -846,6 +1035,7 @@ const AppContent: React.FC = () => {
         isOpen={isMobileSidebarOpen}
         onClose={() => setIsMobileSidebarOpen(false)}
         onToggle={handleToggleSidebar}
+        supportUnreadCount={adminSupportUnread}
         homepageSection={homepageSection}
         onHomepageSectionChange={setHomepageSection}
         onTabChange={(tab, sectionId) => {
@@ -1029,7 +1219,27 @@ const AppContent: React.FC = () => {
               </button>
             </div>
           </div>
-        ) : currentTab === 'studio' && activeRoom ? (
+        ) : (
+          <Suspense
+            fallback={
+              <div
+                style={{
+                  flex: 1,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 12,
+                  padding: 32,
+                  color: 'var(--text-muted)'
+                }}
+              >
+                <Loader2 size={28} className="spin" style={{ color: 'var(--accent-gold, var(--primary))' }} />
+                <span style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>Đang tải giao diện...</span>
+              </div>
+            }
+          >
+            {currentTab === 'studio' && activeRoom ? (
           <AdminPanoramaStudio
             currentRoom={activeRoom}
             allRooms={rooms}
@@ -1066,6 +1276,8 @@ const AppContent: React.FC = () => {
           <AdminUsersPage />
         ) : currentTab === 'tickets' ? (
           <AdminTicketsPage />
+        ) : currentTab === 'support_chat' ? (
+          <AdminSupportChatPage onUnreadTotalChange={setAdminSupportUnread} />
         ) : currentTab === 'analytics' ? (
           <AdminAnalyticsPage />
         ) : currentTab === 'settings' ? (
@@ -1091,10 +1303,32 @@ const AppContent: React.FC = () => {
             </div>
           </div>
         )}
+          </Suspense>
+        )}
       </div>
     </div>
   );
 };
+
+const GlobalLoadingFallback: React.FC = () => (
+  <div
+    style={{
+      minHeight: '100vh',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 14,
+      background: '#12100E',
+      color: '#E5DFD5'
+    }}
+  >
+    <Loader2 size={34} className="spin" style={{ color: '#D4A86A' }} />
+    <span style={{ fontSize: 13.5, color: '#B8AFA4', letterSpacing: '0.02em' }}>
+      Đang tải không gian Bảo tàng...
+    </span>
+  </div>
+);
 
 export const App: React.FC = () => {
   return (
@@ -1104,7 +1338,9 @@ export const App: React.FC = () => {
           <SystemBrandingProvider>
             <MaintenanceProvider>
               <AuthProvider>
-                <AppContent />
+                <Suspense fallback={<GlobalLoadingFallback />}>
+                  <AppContent />
+                </Suspense>
               </AuthProvider>
             </MaintenanceProvider>
           </SystemBrandingProvider>
