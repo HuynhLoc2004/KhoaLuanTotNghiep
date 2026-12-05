@@ -69,6 +69,7 @@ export const AdminLanguagePage: React.FC = () => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [testingCode, setTestingCode] = useState<string | null>(null);
   const [previewAudio, setPreviewAudio] = useState<{ url: string; langName: string; flag: string } | null>(null);
+  const [syncingMap, setSyncingMap] = useState<Record<string, { status: string; total: number; completed: number; message: string }>>({});
 
   // Search & Filter & Pagination state (Chuẩn 6 - 9 - 12 - 18 - 24)
   const [searchQuery, setSearchQuery] = useState('');
@@ -171,6 +172,38 @@ export const AdminLanguagePage: React.FC = () => {
     setCurrentPage(1);
   }, [searchQuery, statusFilter]);
 
+  // Theo dõi tiến độ đồng bộ dịch NMT & Voice AI nền cho một ngôn ngữ
+  const pollLanguageSync = (code: string, nativeName: string) => {
+    const clean = code.toLowerCase().trim();
+    const poll = async () => {
+      try {
+        const st = await api.getLanguageSyncStatus(clean);
+        setSyncingMap((prev) => ({ ...prev, [clean]: st }));
+        if (st.status === 'running') {
+          setTimeout(poll, 2000);
+        } else if (st.status === 'completed') {
+          showToast(st.message || `Đã đồng bộ xong dịch & Voice AI cho [${nativeName}]`, 'success');
+        } else if (st.status === 'failed') {
+          showToast(st.message || `Lỗi đồng bộ [${nativeName}]`, 'error');
+        }
+      } catch (_) {}
+    };
+    void poll();
+  };
+
+  // Kích hoạt đồng bộ dịch & Voice AI thủ công cho 1 ngôn ngữ
+  const handleSyncLanguage = async (lang: LanguageItem) => {
+    if (lang.isDefault) return;
+    try {
+      const st = await api.syncLanguage(lang.code, false);
+      setSyncingMap((prev) => ({ ...prev, [lang.code]: st }));
+      showToast(`Đang đồng bộ dịch & Voice AI cho [${lang.nativeName}]...`, 'info');
+      pollLanguageSync(lang.code, lang.nativeName);
+    } catch (err: any) {
+      showToast('Lỗi đồng bộ ngôn ngữ: ' + err.message, 'error');
+    }
+  };
+
   // Bật/Tắt trạng thái Active của ngôn ngữ
   const handleToggleActive = async (lang: LanguageItem) => {
     if (lang.isDefault) {
@@ -183,12 +216,12 @@ export const AdminLanguagePage: React.FC = () => {
         isActive: !lang.isActive
       });
       setLanguages((prev) => prev.map((l) => (l.code === lang.code ? { ...l, isActive: updated.isActive } : l)));
-      showToast(
-        updated.isActive
-          ? `Đã kích hoạt ngôn ngữ [${lang.nativeName}] cho khách tham quan Client`
-          : `Đã tạm dừng hiển thị [${lang.nativeName}] trên Client`,
-        'success'
-      );
+      if (updated.isActive) {
+        showToast(`Đã kích hoạt [${lang.nativeName}] và đang tự động đồng bộ dịch & Voice AI toàn hệ thống...`, 'success');
+        pollLanguageSync(lang.code, lang.nativeName);
+      } else {
+        showToast(`Đã tạm dừng hiển thị [${lang.nativeName}] trên Client`, 'success');
+      }
     } catch (err: any) {
       showToast('Lỗi cập nhật trạng thái ngôn ngữ: ' + err.message, 'error');
     }
@@ -331,7 +364,12 @@ export const AdminLanguagePage: React.FC = () => {
 
       setLanguages((prev) => [...prev, newLang]);
       setShowAddModal(false);
-      showToast(`Đã thêm ngôn ngữ "${newLang.nativeName}" thành công`, 'success');
+      if (newIsActive && newLang.code !== 'vi') {
+        showToast(`Đã thêm "${newLang.nativeName}" và đang tự động đồng bộ dịch & Voice AI cho toàn bộ phòng & cổ vật...`, 'success');
+        pollLanguageSync(newLang.code, newLang.nativeName);
+      } else {
+        showToast(`Đã thêm ngôn ngữ "${newLang.nativeName}" thành công`, 'success');
+      }
     } catch (err: any) {
       showToast(err.message || 'Lỗi thêm ngôn ngữ', 'error');
     } finally {
@@ -680,6 +718,16 @@ export const AdminLanguagePage: React.FC = () => {
                             <span style={{ fontSize: '11px', color: 'var(--text-light)' }}>
                               {t('langPage.speed', 'Tốc độ:')} {lang.ttsVoiceConfig?.speed || 1.0}x | {t('langPage.provider', 'Nhà cung cấp:')} Google Cloud TTS
                             </span>
+                            {syncingMap[lang.code]?.status === 'running' && (
+                              <span style={{ fontSize: '11px', color: 'var(--accent-gold)', fontWeight: 600 }}>
+                                ⏳ Đang đồng bộ dịch & Voice AI: {syncingMap[lang.code].completed}/{syncingMap[lang.code].total || '...'}
+                              </span>
+                            )}
+                            {syncingMap[lang.code]?.status === 'completed' && (
+                              <span style={{ fontSize: '11px', color: '#4CAF50', fontWeight: 600 }}>
+                                ✓ {syncingMap[lang.code].message}
+                              </span>
+                            )}
                           </div>
                         </td>
 
@@ -700,6 +748,26 @@ export const AdminLanguagePage: React.FC = () => {
                         {/* THAO TÁC */}
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, whiteSpace: 'nowrap' }}>
+                            {!lang.isDefault && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => handleSyncLanguage(lang)}
+                                disabled={syncingMap[lang.code]?.status === 'running'}
+                                title="Đồng bộ dịch NMT & tạo file Voice AI .MP3 cho toàn bộ phòng và cổ vật"
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 5,
+                                  padding: '6px 10px',
+                                  whiteSpace: 'nowrap',
+                                  flexShrink: 0
+                                }}
+                              >
+                                <RefreshCw size={13} className={syncingMap[lang.code]?.status === 'running' ? 'spin' : ''} />
+                                <span>{syncingMap[lang.code]?.status === 'running' ? 'Đang đồng bộ' : 'Đồng bộ'}</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"

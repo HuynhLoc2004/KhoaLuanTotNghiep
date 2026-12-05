@@ -5,8 +5,25 @@ import { Language, DEFAULT_LANGUAGES, seedDefaultLanguages } from '../models/Lan
 import { cacheGet, cacheSet, cacheDel } from '../services/redis.js';
 import { pgPool, logAudit } from '../db/postgres.js';
 import { pgUpsertLanguage } from '../db/syncEngine.js';
+import {
+  startLanguageSyncJob,
+  getLanguageSyncStatus,
+  synthesizeStaticMp3File
+} from '../services/voiceTranslationSync.js';
 
 export const languagesRouter = Router();
+
+export function applyHeritageGlossary(text: string, targetLang: string): string {
+  if (!text) return text;
+  const cleanLang = targetLang.toLowerCase().trim();
+  let result = text;
+  for (const [vTerm, tDict] of Object.entries(HERITAGE_GLOSSARY)) {
+    if (tDict[cleanLang] && result.includes(vTerm)) {
+      result = result.replace(new RegExp(vTerm, 'g'), tDict[cleanLang]);
+    }
+  }
+  return result;
+}
 
 // Redis cache key
 const CACHE_KEY_ACTIVE_LANGUAGES = 'cache:languages:active';
@@ -418,11 +435,11 @@ CRITICAL RULES:
     }
   }
 
-  // 2. Với các cụm từ chưa được dịch, dùng Google Translate theo micro-batch 5 cụm từ để tránh nghẽn HTTP 429
+  // 2. Với các cụm từ chưa được dịch, dùng Google Translate theo micro-batch 10 cụm từ song song để tăng tốc
   const remaining = texts.filter((t) => !result[t]);
   if (remaining.length > 0) {
-    for (let i = 0; i < remaining.length; i += 5) {
-      const chunk = remaining.slice(i, i + 5);
+    for (let i = 0; i < remaining.length; i += 10) {
+      const chunk = remaining.slice(i, i + 10);
       await Promise.all(
         chunk.map(async (text) => {
           try {
@@ -435,8 +452,8 @@ CRITICAL RULES:
           }
         })
       );
-      if (i + 5 < remaining.length) {
-        await new Promise((resolve) => setTimeout(resolve, 60));
+      if (i + 10 < remaining.length) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
       }
     }
   }
@@ -551,7 +568,17 @@ languagesRouter.post('/', async (req: Request, res: Response) => {
     // Invalidate Redis cache
     await cacheDel(CACHE_KEY_ACTIVE_LANGUAGES);
 
-    res.status(201).json({ success: true, data: newLang, message: `Đã thêm ngôn ngữ "${nativeName}" thành công` });
+    let syncStatus = null;
+    if (Boolean(isActive) && cleanCode !== 'vi') {
+      syncStatus = startLanguageSyncJob(cleanCode, translateTextWithNMT, applyHeritageGlossary, false);
+    }
+
+    res.status(201).json({
+      success: true,
+      data: newLang,
+      syncStatus,
+      message: `Đã thêm ngôn ngữ "${nativeName}" thành công`
+    });
   } catch (err: any) {
     res.status(500).json({ success: false, message: 'Lỗi thêm ngôn ngữ: ' + err.message });
   }
@@ -577,6 +604,7 @@ languagesRouter.put('/:code', async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, message: 'Không thể tắt ngôn ngữ gốc mặc định (Tiếng Việt)' });
     }
 
+    const wasActive = lang.isActive;
     if (isActive !== undefined) lang.isActive = Boolean(isActive);
     if (name) lang.name = String(name).trim();
     if (nativeName) lang.nativeName = String(nativeName).trim();
@@ -598,7 +626,17 @@ languagesRouter.put('/:code', async (req: Request, res: Response) => {
     // Invalidate cache
     await cacheDel(CACHE_KEY_ACTIVE_LANGUAGES);
 
-    res.json({ success: true, data: lang, message: `Đã cập nhật ngôn ngữ "${lang.nativeName}" thành công` });
+    let syncStatus = null;
+    if (!wasActive && lang.isActive && cleanCode !== 'vi') {
+      syncStatus = startLanguageSyncJob(cleanCode, translateTextWithNMT, applyHeritageGlossary, false);
+    }
+
+    res.json({
+      success: true,
+      data: lang,
+      syncStatus,
+      message: `Đã cập nhật ngôn ngữ "${lang.nativeName}" thành công`
+    });
   } catch (err: any) {
     res.status(500).json({ success: false, message: 'Lỗi cập nhật ngôn ngữ: ' + err.message });
   }
@@ -756,10 +794,15 @@ export async function translateTextWithNMT(text: string, targetLang: string): Pr
     chunks.push(currentChunk.trim());
   }
 
-  const results: string[] = [];
-  for (const c of chunks) {
-    const translated = await fetchSingleChunkNMT(c, tLang);
-    results.push(translated);
+  const results: string[] = new Array(chunks.length).fill('');
+  const CONCURRENCY = 4;
+  for (let i = 0; i < chunks.length; i += CONCURRENCY) {
+    const batch = chunks.slice(i, i + CONCURRENCY);
+    await Promise.all(
+      batch.map(async (c, offset) => {
+        results[i + offset] = await fetchSingleChunkNMT(c, tLang);
+      })
+    );
   }
 
   return results.join(' ');
@@ -895,141 +938,47 @@ languagesRouter.post('/generate-tts', async (req: Request, res: Response) => {
     const cleanLang = (langCode || 'vi').toLowerCase().trim();
     const safeRoomCode = (roomCode || 'general').toLowerCase().replace(/[^a-z0-9_-]/g, '_');
 
-    // Ánh xạ mã ngôn ngữ chuẩn sang mã Google Speech
-    let googleLang = 'vi';
-    if (cleanLang.startsWith('vi')) googleLang = 'vi';
-    else if (cleanLang.startsWith('en')) googleLang = 'en';
-    else if (cleanLang.startsWith('ja')) googleLang = 'ja';
-    else if (cleanLang.startsWith('th')) googleLang = 'th';
-    else if (cleanLang.startsWith('fr')) googleLang = 'fr';
-    else if (cleanLang.startsWith('zh')) googleLang = 'zh-CN';
-    else if (cleanLang.startsWith('ko')) googleLang = 'ko';
-    else if (cleanLang.startsWith('de')) googleLang = 'de';
-    else if (cleanLang.startsWith('es')) googleLang = 'es';
-    else if (cleanLang.startsWith('ru')) googleLang = 'ru';
-    else if (cleanLang.startsWith('it')) googleLang = 'it';
-    else if (cleanLang.startsWith('id')) googleLang = 'id';
-    else if (cleanLang.startsWith('ms')) googleLang = 'ms';
-    else if (cleanLang.startsWith('pt')) googleLang = 'pt';
-    else if (cleanLang.startsWith('ar')) googleLang = 'ar';
-    else if (cleanLang.startsWith('hi')) googleLang = 'hi';
-    else if (cleanLang.startsWith('nl')) googleLang = 'nl';
-    else if (cleanLang.startsWith('pl')) googleLang = 'pl';
-    else if (cleanLang.startsWith('sv')) googleLang = 'sv';
-    else if (cleanLang.startsWith('tr')) googleLang = 'tr';
-    else if (cleanLang.startsWith('el')) googleLang = 'el';
-    else if (cleanLang.startsWith('km')) googleLang = 'km';
-    else if (cleanLang.startsWith('lo')) googleLang = 'lo';
-    else googleLang = cleanLang.substring(0, 2);
-
-    // Đảm bảo thư mục lưu trữ tĩnh /public/uploads/audio tồn tại
-    const audioDir = path.join(process.cwd(), 'public', 'uploads', 'audio');
-    if (!fs.existsSync(audioDir)) {
-      fs.mkdirSync(audioDir, { recursive: true });
-    }
-
-    // Đặt tên file tĩnh có timestamp & mã ngôn ngữ
-    const timestamp = Date.now();
-    const filename = `voice_${safeRoomCode}_${cleanLang}_${timestamp}.mp3`;
-    const filePath = path.join(audioDir, filename);
-
-    // Tách kịch bản thành các đoạn nhỏ dưới 140 ký tự theo dấu câu để Google TTS đọc mượt mà không bị ngắt
-    const splitTextIntoChunks = (str: string, maxLen = 140): string[] => {
-      const sentences = str.match(/[^.!?\n]+[.!?\n]+/g) || [str];
-      const chunks: string[] = [];
-      let currentChunk = '';
-
-      for (const s of sentences) {
-        const trimmed = s.trim();
-        if (!trimmed) continue;
-        if ((currentChunk + ' ' + trimmed).trim().length <= maxLen) {
-          currentChunk = (currentChunk + ' ' + trimmed).trim();
-        } else {
-          if (currentChunk) chunks.push(currentChunk);
-          if (trimmed.length > maxLen) {
-            // Cắt nhỏ hơn nếu câu quá dài
-            const words = trimmed.split(' ');
-            let sub = '';
-            for (const w of words) {
-              if ((sub + ' ' + w).trim().length <= maxLen) {
-                sub = (sub + ' ' + w).trim();
-              } else {
-                if (sub) chunks.push(sub);
-                sub = w;
-              }
-            }
-            if (sub) currentChunk = sub;
-            else currentChunk = '';
-          } else {
-            currentChunk = trimmed;
-          }
-        }
-      }
-      if (currentChunk) chunks.push(currentChunk);
-      return chunks.length > 0 ? chunks : [str.substring(0, maxLen)];
-    };
-
-    const textChunks = splitTextIntoChunks(text, 140);
-    const audioBuffers: Buffer[] = [];
-
-    // Hàm gọi TTS với cơ chế tự động chuyển đổi endpoint dự phòng và timeout an toàn
-    const fetchTtsChunk = async (chunkText: string): Promise<Buffer | null> => {
-      const endpoints = [
-        `https://translate.google.com/translate_tts?ie=UTF-8&tl=${googleLang}&client=tw-ob&q=${encodeURIComponent(chunkText)}`,
-        `https://translate.googleapis.com/translate_tts?ie=UTF-8&tl=${googleLang}&client=gtx&q=${encodeURIComponent(chunkText)}`,
-        `https://translate.google.com.vn/translate_tts?ie=UTF-8&tl=${googleLang}&client=tw-ob&q=${encodeURIComponent(chunkText)}`
-      ];
-
-      for (const ttsUrl of endpoints) {
-        try {
-          const fetchAudio = await fetch(ttsUrl, {
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-              'Referer': 'https://translate.google.com/'
-            },
-            signal: AbortSignal.timeout(7000)
-          });
-          if (fetchAudio.ok) {
-            const arrayBuf = await fetchAudio.arrayBuffer();
-            if (arrayBuf.byteLength > 100) {
-              return Buffer.from(arrayBuf);
-            }
-          }
-        } catch (e: any) {
-          console.warn(`[Google TTS endpoint fallback (${googleLang})]:`, e.message);
-        }
-      }
-      return null;
-    };
-
-    for (const chunk of textChunks) {
-      if (!chunk.trim()) continue;
-      const buf = await fetchTtsChunk(chunk.trim());
-      if (buf) {
-        audioBuffers.push(buf);
-      }
-    }
-
-    if (audioBuffers.length > 0) {
-      const combinedBuffer = Buffer.concat(audioBuffers);
-      fs.writeFileSync(filePath, combinedBuffer);
-    } else {
-      throw new Error(`Không thể kết nối đến dịch vụ tổng hợp giọng nói cho ngôn ngữ [${cleanLang.toUpperCase()}]. Vui lòng thử lại sau giây lát.`);
-    }
-
-    const publicUrl = `/uploads/audio/${filename}`;
+    const ttsRes = await synthesizeStaticMp3File(text, cleanLang, safeRoomCode);
 
     res.json({
       success: true,
-      audioUrl: publicUrl,
-      filename,
+      audioUrl: ttsRes.audioUrl,
+      filename: ttsRes.filename,
       lang: cleanLang,
-      duration: Math.max(5, Math.round(text.length / 15)),
-      message: `Đã xuất bản file Voice AI chuẩn tiếng Việt/Đa ngôn ngữ thành công cho [${cleanLang.toUpperCase()}]`
+      duration: ttsRes.duration,
+      message: `Đã xuất bản file Voice AI đa ngôn ngữ thành công cho [${cleanLang.toUpperCase()}]`
     });
   } catch (err: any) {
     res.status(500).json({ success: false, message: 'Lỗi sinh giọng đọc Voice AI: ' + err.message });
   }
+});
+
+/**
+ * POST /api/languages/:code/sync
+ * Kích hoạt đồng bộ dịch NMT + Heritage Glossary và sinh file .MP3 Voice AI cho toàn bộ phòng & cổ vật
+ */
+languagesRouter.post('/:code/sync', async (req: Request, res: Response) => {
+  try {
+    const cleanCode = String(req.params.code).toLowerCase().trim();
+    const force = Boolean(req.body?.force);
+    const lang = await Language.findOne({ code: cleanCode });
+    if (!lang) {
+      return res.status(404).json({ success: false, message: `Không tìm thấy ngôn ngữ "${cleanCode}"` });
+    }
+    const progress = startLanguageSyncJob(cleanCode, translateTextWithNMT, applyHeritageGlossary, force);
+    res.json({ success: true, data: progress });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: 'Lỗi khởi chạy đồng bộ ngôn ngữ: ' + err.message });
+  }
+});
+
+/**
+ * GET /api/languages/:code/sync-status
+ * Lấy tiến độ đồng bộ dịch & Voice AI của một ngôn ngữ
+ */
+languagesRouter.get('/:code/sync-status', async (req: Request, res: Response) => {
+  const cleanCode = String(req.params.code).toLowerCase().trim();
+  res.json({ success: true, data: getLanguageSyncStatus(cleanCode) });
 });
 
 /**

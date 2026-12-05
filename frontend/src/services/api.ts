@@ -382,6 +382,24 @@ export const api = {
     }
   },
 
+  async syncLanguage(code: string, force = false): Promise<any> {
+    const res = await fetch(`${API_BASE}/languages/${encodeURIComponent(code)}/sync`, {
+      method: 'POST',
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ force })
+    });
+    const json = await safeJson(res, 'Lỗi khởi chạy đồng bộ dịch & Voice AI');
+    if (!json.success) throw new Error(json.message || 'Lỗi đồng bộ ngôn ngữ');
+    return json.data;
+  },
+
+  async getLanguageSyncStatus(code: string): Promise<any> {
+    const res = await fetch(`${API_BASE}/languages/${encodeURIComponent(code)}/sync-status`);
+    const json = await safeJson(res, 'Lỗi kiểm tra tiến độ đồng bộ ngôn ngữ');
+    if (!json.success) throw new Error(json.message || 'Lỗi kiểm tra tiến độ');
+    return json.data;
+  },
+
   // === QUẢN TRỊ CHUYÊN ĐỀ TRƯNG BÀY (TOPICS) ===
   async getTopics(): Promise<TopicItem[]> {
     const res = await fetch(`${API_BASE}/topics`);
