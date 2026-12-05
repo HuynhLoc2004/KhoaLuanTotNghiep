@@ -83,6 +83,16 @@ export function setInFlight(clientIdentifier: string, inFlight: boolean) {
   }
 }
 
+function normalizeVietnamese(str: string): string {
+  return (str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
 /**
  * Truy vấn cơ sở dữ liệu thực của bảo tàng để cung cấp dữ liệu cơ sở (Ground-Truth Context) cho AI
  */
@@ -93,25 +103,41 @@ export async function queryMuseumGroundTruth(
   contextText: string;
   relatedRooms: Array<{ id: string; name: string; tourUrl?: string }>;
   relatedArtifacts: Array<{ id: string; name: string; period?: string; room?: string; model3dUrl?: string; description?: string }>;
+  totalRoomsCount: number;
+  totalArtifactsCount: number;
+  brandingData: any;
+  sampleRooms: Array<{ id: string; name: string; tourUrl?: string }>;
+  sampleArtifacts: Array<{ id: string; name: string; period?: string; room?: string; model3dUrl?: string; description?: string }>;
 }> {
   const cleanQ = (query || '').toLowerCase().trim();
+  const normQ = normalizeVietnamese(cleanQ);
   const vnStopWords = new Set([
     'là', 'gì', 'ai', 'về', 'của', 'có', 'không', 'ở', 'đâu', 'nào', 'những', 'các',
     'cho', 'tôi', 'mình', 'bạn', 'em', 'anh', 'chị', 'quý', 'khách', 'hỏi', 'xem',
     'kể', 'nói', 'giới', 'thiệu', 'biết', 'được', 'với', 'trong', 'tại', 'và', 'hay',
-    'thế', 'sao', 'này', 'kia', 'đó', 'nhé', 'nha', 'ạ', 'ơi', 'muốn', 'tìm', 'hiểu'
+    'thế', 'sao', 'này', 'kia', 'đó', 'nhé', 'nha', 'ạ', 'ơi', 'muốn', 'tìm', 'hiểu',
+    'la', 'gi', 've', 'cua', 'co', 'khong', 'o', 'dau', 'nao', 'nhung', 'cac',
+    'toi', 'minh', 'ban', 'quy', 'khach', 'hoi', 'ke', 'noi', 'gioi', 'thieu', 'biet',
+    'duoc', 'voi', 'trong', 'tai', 'va', 'the', 'nay', 'kia', 'do', 'nhe', 'nha', 'muon', 'tim', 'hieu'
   ]);
   const tokens = cleanQ
     .replace(/[?!.,;:"'()\[\]{}]/g, ' ')
     .split(/\s+/)
     .filter((w) => w.length >= 2 && !vnStopWords.has(w));
+  const normTokens = tokens.map((t) => normalizeVietnamese(t)).filter((w) => w.length >= 2 && !vnStopWords.has(w));
   const relatedRooms: Array<{ id: string; name: string; tourUrl?: string }> = [];
   const relatedArtifacts: Array<{ id: string; name: string; period?: string; room?: string; model3dUrl?: string; description?: string }> = [];
+  let brandingData: any = {};
+  let totalRoomsCount = 0;
+  let totalArtifactsCount = 0;
+  const sampleRooms: Array<{ id: string; name: string; tourUrl?: string }> = [];
+  const sampleArtifacts: Array<{ id: string; name: string; period?: string; room?: string; model3dUrl?: string; description?: string }> = [];
 
   // 1. Lấy thông tin nhận diện, quy định, giá vé và giờ mở cửa
   let brandingContext = '';
   try {
     const branding = await getSystemBrandingConfig();
+    brandingData = branding || {};
     brandingContext = `
 [THÔNG TIN BẢO TÀNG HIỆN HÀNH]:
 - Tên bảo tàng: ${branding.museumName || 'Bảo tàng Lịch sử TP. Hồ Chí Minh'}
@@ -134,18 +160,23 @@ export async function queryMuseumGroundTruth(
   // 2. Lấy dữ liệu các phòng trưng bày & Tour 360
   let roomsContext = '';
   try {
-    const allRooms = await RoomModel.find({}).lean();
+    const allRooms = await RoomModel.find({}).sort({ orderIndex: 1 }).lean();
+    totalRoomsCount = allRooms?.length || 0;
     if (allRooms && allRooms.length > 0) {
       const roomLines: string[] = [];
       for (const r of allRooms) {
+        if (sampleRooms.length < 4 && (r.panoramaUrl || (r as any).active !== false)) {
+          sampleRooms.push({ id: r.id, name: r.name, tourUrl: r.panoramaUrl || undefined });
+        }
         const roomLocation = (r as any).floor ? `Tầng ${(r as any).floor}` : 'Khu trưng bày';
         roomLines.push(
           `- Gian phòng "${r.name}" (Mã: ${r.code || r.id}, ${roomLocation}): ${r.description || 'Không gian trưng bày di sản lịch sử văn hóa.'} ${r.panoramaUrl ? '[Có Tour 360° thực tế ảo]' : ''}`
         );
         const hay = `${r.name} ${r.period || ''} ${r.description || ''}`.toLowerCase();
-        const isDirectMatch = cleanQ && hay.includes(cleanQ);
-        const tokenHits = tokens.filter((tk) => hay.includes(tk)).length;
-        if (isDirectMatch || (tokens.length > 0 && tokenHits >= Math.min(2, tokens.length))) {
+        const normHay = normalizeVietnamese(hay);
+        const isDirectMatch = (cleanQ && hay.includes(cleanQ)) || (normQ && normHay.includes(normQ));
+        const tokenHits = normTokens.filter((tk) => normHay.includes(tk)).length;
+        if (isDirectMatch || (normTokens.length > 0 && tokenHits >= Math.min(2, normTokens.length))) {
           relatedRooms.push({
             id: r.id,
             name: r.name,
@@ -153,7 +184,7 @@ export async function queryMuseumGroundTruth(
           });
         }
       }
-      roomsContext = `\n[DANH SÁCH GIAN PHÒNG TRƯNG BÀY & TOUR 360° THỰC TẾ]:\n${roomLines.slice(0, 15).join('\n')}`;
+      roomsContext = `\n[DANH SÁCH GIAN PHÒNG TRƯNG BÀY & TOUR 360° THỰC TẾ (${totalRoomsCount} phòng)]:\n${roomLines.slice(0, 30).join('\n')}`;
     }
   } catch (err) {
     console.warn('[AI Ground-Truth] Rooms Error:', err);
@@ -162,33 +193,39 @@ export async function queryMuseumGroundTruth(
   // 3. Lấy dữ liệu các hiện vật tiêu biểu
   let artifactsContext = '';
   try {
-    const filter: any = {};
-    if (tokens.length > 0) {
-      const orClauses = tokens.slice(0, 6).map((tk) => {
-        const rx = new RegExp(tk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-        return { $or: [{ name: rx }, { period: rx }, { category: rx }, { description: rx }] };
+    const allArtifacts = await ArtifactModel.find({}).limit(200).lean();
+    totalArtifactsCount = allArtifacts.length;
+    for (const a of allArtifacts.slice(0, 4)) {
+      sampleArtifacts.push({
+        id: a.id,
+        name: a.name,
+        period: a.period || undefined,
+        room: (a as any).roomName || (a as any).roomCode || 'Gian trưng bày',
+        model3dUrl: a.model3dUrl || undefined,
+        description: a.description ? String(a.description).slice(0, 320) : undefined
       });
-      filter.$or = orClauses;
-    } else if (cleanQ && cleanQ.length > 1) {
-      const regex = new RegExp(cleanQ.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      filter.$or = [{ name: regex }, { description: regex }, { period: regex }, { category: regex }];
     }
-    const rawArtifacts = await ArtifactModel.find(filter).limit(100).lean();
-    // Chấm điểm mức độ khớp theo tên/niên đại để ưu tiên đúng hiện vật khách hỏi
-    const artifacts = rawArtifacts
+
+    const isNationalTreasureQuery = /bảo vật|quốc gia|quoc gia|bao vat/i.test(cleanQ);
+    const artifacts = allArtifacts
       .map((a: any) => {
-        const nameLower = String(a.name || '').toLowerCase();
-        const periodLower = String(a.period || '').toLowerCase();
-        const descLower = String(a.description || '').toLowerCase();
+        const nameNorm = normalizeVietnamese(String(a.name || ''));
+        const periodNorm = normalizeVietnamese(String(a.period || ''));
+        const catNorm = normalizeVietnamese(String(a.category || ''));
+        const descNorm = normalizeVietnamese(String(a.description || ''));
         let score = 0;
-        for (const tk of tokens) {
-          if (nameLower.includes(tk)) score += 3;
-          else if (periodLower.includes(tk)) score += 2;
-          else if (descLower.includes(tk)) score += 1;
+        if (normQ && nameNorm.includes(normQ)) score += 6;
+        for (const tk of normTokens) {
+          if (nameNorm.includes(tk)) score += 3;
+          else if (periodNorm.includes(tk) || catNorm.includes(tk)) score += 2;
+          else if (descNorm.includes(tk)) score += 1;
+        }
+        if (isNationalTreasureQuery && (descNorm.includes('bao vat quoc gia') || catNorm.includes('bao vat') || a.model3dUrl)) {
+          score += 2;
         }
         return { a, score };
       })
-      .filter((x) => tokens.length === 0 || x.score >= Math.min(3, tokens.length * 2))
+      .filter((x) => normTokens.length === 0 || x.score >= (isNationalTreasureQuery ? 2 : Math.min(3, normTokens.length * 2)))
       .sort((x, y) => y.score - x.score)
       .slice(0, 8)
       .map((x) => x.a);
@@ -225,7 +262,12 @@ export async function queryMuseumGroundTruth(
   return {
     contextText: combinedContext,
     relatedRooms: relatedRooms.slice(0, 4),
-    relatedArtifacts: relatedArtifacts.slice(0, 4)
+    relatedArtifacts: relatedArtifacts.slice(0, 4),
+    totalRoomsCount,
+    totalArtifactsCount,
+    brandingData,
+    sampleRooms,
+    sampleArtifacts
   };
 }
 
@@ -379,7 +421,16 @@ export async function executeAIChat(
 
   try {
     // 4. SERVER TRUY VẤN CƠ SỞ DỮ LIỆU ĐỂ LẤY KẾT QUẢ THỰC TẾ (SERVER RAG FLOW)
-    const { contextText, relatedRooms, relatedArtifacts } = await queryMuseumGroundTruth(userMessage, topic);
+    const {
+      contextText,
+      relatedRooms,
+      relatedArtifacts,
+      totalRoomsCount,
+      totalArtifactsCount,
+      brandingData,
+      sampleRooms,
+      sampleArtifacts
+    } = await queryMuseumGroundTruth(userMessage, topic);
 
     // 5. Lựa chọn Model & Chuẩn bị Prompt
     const modelName = aiSettings.modelName || process.env.AI_MODEL || 'gemini-2.5-flash';
@@ -440,14 +491,15 @@ DỮ LIỆU THỰC TẾ TỪ CƠ SỞ DỮ LIỆU BẢO TÀNG:
 ${contextText}
 `.trim();
 
-          const primaryModel = aiSettings.modelName || 'gemini-3.6-flash';
+          const rawModel = (aiSettings.modelName || '').trim();
+          const isValidGeminiModel = rawModel && !rawModel.includes('3.6') && !rawModel.includes('3.5');
+          const primaryModel = isValidGeminiModel ? rawModel : 'gemini-2.5-flash';
           const fallbackChain = Array.from(
             new Set([
               primaryModel,
-              'gemini-3.6-flash',
-              'gemini-3.5-flash-lite',
-              'gemini-2.5-flash-lite',
               'gemini-2.5-flash',
+              'gemini-2.5-flash-lite',
+              'gemini-2.0-flash'
             ])
           );
 
@@ -476,7 +528,7 @@ ${contextText}
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: requestBody,
-                signal: AbortSignal.timeout(12000)
+                signal: AbortSignal.timeout(8000)
               });
 
               if (response.ok) {
@@ -515,59 +567,68 @@ ${contextText}
       }
     }
 
+    let finalRooms = relatedRooms;
+    let finalArtifacts = relatedArtifacts;
+
     // 6. ĐỘNG CƠ TỔNG HỢP CÂU TRẢ LỜI DI SẢN ĐA DẠNG, TỰ NHIÊN (DYNAMIC HERITAGE ENGINE)
     // Tự động sinh câu trả lời linh hoạt dựa trên dữ liệu RAG thực tế từ CSDL khi API Gemini chưa cấu hình hoặc ngoại tuyến
     if (!reply) {
       const lower = userMessage.toLowerCase().trim();
+      const norm = normalizeVietnamese(lower);
+      const mName = brandingData.museumName || 'Bảo tàng Lịch sử TP. Hồ Chí Minh';
+      const openDays = brandingData.guideOpeningDays || 'Thứ Ba đến Chủ Nhật hàng tuần';
+      const morningH = brandingData.guideMorningHours || '08:00 - 11:30';
+      const afternoonH = brandingData.guideAfternoonHours || '13:00 - 17:00';
+      const closedNote = brandingData.guideClosedNote || 'Đóng cửa Thứ Hai để bảo quản hiện vật';
+      const adultPrice = brandingData.guideTicketAdult || '30.000 VNĐ / lượt';
+      const studentPrice = brandingData.guideTicketStudent || '15.000 VNĐ / lượt';
+      const childPrice = brandingData.guideTicketChild || 'Miễn phí';
+      const address = brandingData.address || 'Số 2 Nguyễn Bỉnh Khiêm, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh';
+      const busRoutes = brandingData.guideBusRoutes || '05, 06, 14, 19, 52';
 
-      // Trường hợp A: Hỏi về danh tính / khả năng hỗ trợ ("bạn là ai", "bạn làm được gì", "giúp gì được")
-      const isIdentityQuery = /(bạn là ai|bạn tên gì|ai vậy|giới thiệu bản thân|bạn làm được gì|giúp được gì|hỗ trợ gì|chức năng gì|website gì|web gì|trang web này|hệ thống gì)/i.test(lower);
-      // Trường hợp B: Chào hỏi tự nhiên ("chào", "hi", "hello", "alo", "ad ơi", "bạn ơi", "trợ lý ơi")
-      const isGreeting = /^(chào|xin chào|hello|hi|alo|hé lô|chào bạn|chào ad|bạn ơi|ad ơi|trợ lý ơi|cho mình hỏi|ê|hey)(\s|$|[!,.?])/i.test(lower);
+      const isIdentityQuery = /(ban la ai|ban ten gi|ai vay|gioi thieu ban than|ban lam duoc gi|giup duoc gi|ho tro gi|chuc nang gi|website gi|web gi|trang web nay|he thong gi)/.test(norm);
+      const isGreeting = /^(chao|xin chao|hello|hi|alo|he lo|chao ban|chao ad|ban oi|ad oi|tro ly oi|cho minh hoi|hey)(\s|$|[!,.?])/.test(norm);
 
       if (isIdentityQuery) {
-        reply = `Tôi là Trợ lý Di sản Ảo của Bảo tàng Lịch sử TP. Hồ Chí Minh. Tôi được tích hợp trực tiếp với kho dữ liệu của bảo tàng để trò chuyện và hỗ trợ bạn:\n\n• Tra cứu nhanh thông tin, niên đại và câu chuyện lịch sử của các cổ vật (kèm liên kết xoay ngắm mô hình 3D).\n• Gợi ý lộ trình và dẫn thẳng tới các gian phòng tham quan 360° theo chủ đề bạn quan tâm.\n• Cung cấp giờ mở cửa, giá vé tham quan và hướng dẫn đặt vé VietQR.\n\nBạn cứ đặt câu hỏi tự nhiên về bất kỳ thời kỳ hay hiện vật nào nhé!`;
+        reply = `Tôi là Trợ lý Di sản Ảo của ${mName}. Tôi kết nối trực tiếp với kho dữ liệu thực tế (${totalRoomsCount} gian phòng 360° và ${totalArtifactsCount} cổ vật) để hỗ trợ bạn:\n\n• Tra cứu thông tin, niên đại và mô hình 3D xoay đa chiều của từng cổ vật.\n• Gợi ý lộ trình và dẫn thẳng tới các gian phòng tham quan 360°.\n• Cung cấp lịch mở cửa mới nhất, giá vé và hướng dẫn đặt vé VietQR.\n\nBạn muốn tìm hiểu nội dung nào trước ạ?`;
       } else if (isGreeting) {
         const greetingVariants = [
-          `Xin chào bạn! Rất vui được đồng hành cùng bạn khám phá Bảo tàng Lịch sử TP. Hồ Chí Minh. Hôm nay bạn muốn tìm hiểu về cổ vật thời kỳ nào, hay muốn dạo thử một gian phòng 360° thực tế ảo?`,
-          `Chào bạn! Tôi là Trợ lý Di sản Ảo của Bảo tàng. Bạn có thể hỏi tôi bất cứ điều gì về các bảo vật 3D, không gian trưng bày 360°, hoặc giờ mở cửa và giá vé nhé!`,
-          `Xin chào! Chúc bạn có một chuyến tham quan trực tuyến thật thú vị. Bạn đang quan tâm đến triều đại, hiện vật nào hay cần hướng dẫn tham quan tại bảo tàng ạ?`
+          `Xin chào bạn! Rất vui được đồng hành cùng bạn khám phá ${mName}. Bạn muốn tìm hiểu về cổ vật thời kỳ nào, hay muốn tham quan một gian phòng 360°?`,
+          `Chào bạn! Tôi có thể giúp bạn tra cứu ${totalArtifactsCount} cổ vật 3D, khám phá ${totalRoomsCount} gian phòng 360° hoặc xem lịch mở cửa và đặt vé trực tuyến ngay nhé!`
         ];
         reply = greetingVariants[Math.floor(Math.random() * greetingVariants.length)];
-      }
-      // Trường hợp C: Cảm ơn hoặc khen ngợi
-      else if (/\b(cảm ơn|thanks|thank you|tuyệt vời|hay quá|rất hay|ok cảm ơn|tạm biệt|bye)\b/i.test(lower)) {
-        reply = `Không có chi ạ! Rất vui được đồng hành cùng bạn khám phá di sản văn hóa. Chúc bạn có những trải nghiệm thật ý nghĩa tại Bảo tàng Lịch sử TP. Hồ Chí Minh!`;
-      }
-      // Trường hợp D: Hỏi về giá vé, giờ mở cửa, gửi xe, xe buýt
-      else if (topic === 'tickets_info' || /\b(vé|giá vé|giờ|mở cửa|đóng cửa|thứ hai|gửi xe|xe buýt|địa chỉ|ở đâu|đặt vé)\b/i.test(lower)) {
-        reply = `Bảo tàng Lịch sử TP. Hồ Chí Minh mở cửa từ Thứ Ba đến Chủ Nhật hàng tuần (Sáng: 08:00 – 11:30 | Chiều: 13:30 – 17:00, đóng cửa Thứ Hai để bảo quản hiện vật).\n\n• Vé người lớn: 30.000 VNĐ / lượt (học sinh – sinh viên: 15.000 VNĐ; trẻ em dưới 6 tuổi & người khuyết tật: miễn phí).\n• Địa chỉ: Số 2 Nguyễn Bỉnh Khiêm, P. Bến Nghé, Quận 1 (cổng cạnh Thảo Cầm Viên, có bãi giữ xe và các tuyến buýt 05, 06, 14, 19, 52).\n• Bạn cũng có thể bấm mục "Đặt vé" trên thanh menu để thanh toán nhanh qua VietQR và nhận vé điện tử ngay.`;
-      }
-      // Trường hợp E: Ưu tiên trả lời từ dữ liệu RAG tìm thấy trong CSDL (kể cả khi khách hỏi tên riêng như "Thời Lý", "Champa", "Óc Eo", "Tượng Phật"...)
-      else if (relatedArtifacts.length > 0 && (topic === 'artifacts' || relatedRooms.length === 0 || /(cổ vật|hiện vật|bảo vật|tượng|trống|gốm|bát|chi tiết|niên đại|3d)/i.test(lower))) {
+      } else if (/\b(cam on|thanks|thank you|tuyet voi|hay qua|rat hay|tam biet|bye)\b/.test(norm)) {
+        reply = `Không có chi ạ! Rất vui được đồng hành cùng bạn khám phá di sản văn hóa tại ${mName}.`;
+      } else if (/\b(dat ve|mua ve|thanh toan|vietqr|qr ve)\b/.test(norm)) {
+        reply = `Để đặt vé tham quan trực tuyến tại ${mName}, bạn thực hiện 3 bước nhanh:\n\n• Bước 1: Bấm nút "Đặt vé" trên thanh menu phía trên.\n• Bước 2: Chọn ngày tham quan và số lượng vé (Người lớn: ${adultPrice}; HSSV: ${studentPrice}; Trẻ em <6 tuổi: ${childPrice}).\n• Bước 3: Quét mã VietQR Napas 247 để thanh toán — hệ thống tự động xuất vé QR điện tử dùng ngay tại cổng.`;
+      } else if (topic === 'tickets_info' || /\b(ve|gia ve|gio|mo cua|dong cua|thu hai|gui xe|xe buyt|dia chi|o dau)\b/.test(norm)) {
+        reply = `${mName} đón khách ${openDays} (Sáng: ${morningH} | Chiều: ${afternoonH}; ${closedNote}).\n\n• Vé người lớn: ${adultPrice} | Học sinh – sinh viên: ${studentPrice} | Trẻ em dưới 6 tuổi & người khuyết tật: ${childPrice}.\n• Địa chỉ: ${address} (cạnh Thảo Cầm Viên, có bãi giữ xe và các tuyến buýt: ${busRoutes}).\n• Bạn có thể bấm "Đặt vé" trên thanh menu để thanh toán nhanh qua VietQR.`;
+      } else if (/\b(chi duong|ban do|so do|lo trinh|duong di|tang)\b/.test(norm)) {
+        reply = `Bạn có thể vào mục "Cẩm nang & Sơ đồ" trên thanh menu để dùng Bản đồ chỉ đường thông minh (thuật toán Dijkstra): chỉ cần chọn điểm xuất phát và gian phòng muốn đến, hệ thống sẽ vẽ lộ trình ngắn nhất kèm hướng dẫn bằng giọng nói!`;
+      } else if (/\b(quan ly|nhan tin|ho tro truc tiep|tu van vien|chat voi)\b/.test(norm)) {
+        reply = `Nếu cần trao đổi trực tiếp với Ban Quản lý Bảo tàng, bạn chỉ cần đăng nhập tài khoản và bấm biểu tượng "Hỗ trợ trực tuyến / Chat với Quản lý" để được phản hồi theo thời gian thực nhé.`;
+      } else if (relatedArtifacts.length > 0 && (topic === 'artifacts' || relatedRooms.length === 0 || /(co vat|hien vat|bao vat|tuong|trong|gom|bat|chi tiet|nien dai|3d)/.test(norm))) {
         const topArt = relatedArtifacts[0];
         const otherArts = relatedArtifacts.slice(1).map((a) => `"${a.name}"`).join(', ');
         const descSnippet = topArt.description ? `\n\n${topArt.description.trim()}${topArt.description.length >= 300 ? '...' : ''}` : '';
         reply = `Về hiện vật "${topArt.name}"${topArt.period ? ` (${topArt.period})` : ''}: hiện vật này đang được trưng bày tại ${topArt.room || 'không gian trưng bày của bảo tàng'}.${descSnippet}${otherArts ? `\n\nNgoài ra, bảo tàng còn có các hiện vật liên quan như ${otherArts}.` : ''}\n\nBạn có thể nhấn vào thẻ hiện vật bên dưới để xoay ngắm mô hình 3D 360° và nghe thuyết minh chi tiết nhé!`;
       } else if (relatedRooms.length > 0) {
         const roomList = relatedRooms.map((r) => `"${r.name}"`).join(', ');
-        reply = `Theo nội dung bạn hỏi, bảo tàng hiện có không gian trưng bày 360° phù hợp là: ${roomList}.\n\nBạn có thể bấm trực tiếp vào thẻ gian phòng bên dưới để bước vào tham quan toàn cảnh 360° và xem các hiện vật tiêu biểu bên trong!`;
-      }
-      // Trường hợp F: Khám phá không gian 360° chung
-      else if (topic === 'rooms' || /\b(phòng|gian phòng|360|không gian|tầng|khu trưng bày|triển lãm|tour 360)\b/i.test(lower)) {
-        reply = `Bảo tàng hiện có 21 gian phòng trưng bày được số hóa 360° toàn cảnh (từ thời Tiền sử, Văn hóa Đông Sơn, Phù Nam, Champa đến các triều đại Lý – Trần – Lê – Nguyễn). Bạn có thể vào mục "Gian phòng 360°" hoặc chọn một phòng gợi ý bên dưới để bắt đầu tham quan ngay!`;
-      }
-      // Trường hợp G: Cổ vật chung
-      else if (topic === 'artifacts' || /\b(cổ vật|hiện vật|bảo vật|trống đồng|tượng|gốm|vũ khí|long bào|niên đại)\b/i.test(lower)) {
-        reply = `Kho tư liệu số của bảo tàng hiện lưu giữ gần 40 cổ vật đã được số hóa 3D sắc nét (như Tượng Phật Thời Lý, Khối hoa sen, các tác phẩm điêu khắc Champa, gốm cổ...). Bạn có thể gõ tên một hiện vật hoặc thời kỳ lịch sử cụ thể để tôi tra cứu giúp nhé!`;
-      }
-      // Trường hợp H: Hỏi về nguồn gốc, thành lập bảo tàng
-      else if (/\b(thành lập|lịch sử bảo tàng|kiến trúc|năm nào|ai xây|1929)\b/i.test(lower)) {
-        reply = `Bảo tàng Lịch sử TP. Hồ Chí Minh được thành lập từ năm 1929 (tiền thân là Musée Blanchard de la Brosse), tọa lạc tại số 2 Nguyễn Bỉnh Khiêm, Quận 1. Công trình mang kiến trúc Đông Dương (Indochine) đặc sắc kết hợp hài hòa nét truyền thống Việt Nam.`;
-      }
-      // Mặc định: Phản hồi tự nhiên, thân thiện, không lặp lại máy móc câu hỏi của khách
-      else {
-        reply = `Cảm ơn bạn đã đặt câu hỏi! Để tôi hỗ trợ chính xác nhất theo dữ liệu Bảo tàng Lịch sử TP.HCM, bạn có thể hỏi cụ thể hơn về:\n• Tên một cổ vật hoặc thời kỳ lịch sử (ví dụ: *Tượng Phật thời Lý*, *Văn hóa Champa*, *Thời Nguyễn*...)\n• Gian phòng tham quan 360° hoặc lộ trình di chuyển\n• Giờ mở cửa, giá vé và cách đặt vé trực tuyến.`;
+        reply = `Theo nội dung bạn hỏi, bảo tàng hiện có không gian trưng bày 360° phù hợp là: ${roomList}.\n\nBạn có thể bấm trực tiếp vào thẻ gian phòng bên dưới để bước vào tham quan toàn cảnh 360°!`;
+      } else if (topic === 'rooms' || /\b(phong|gian phong|360|khong gian|khu trung bay|trien lam|tour 360|tieu bieu)\b/.test(norm)) {
+        if (finalRooms.length === 0 && sampleRooms.length > 0) finalRooms = sampleRooms;
+        const roomNames = finalRooms.map((r) => `"${r.name}"`).join(', ');
+        reply = `${mName} hiện có ${totalRoomsCount} gian phòng trưng bày được số hóa 360° toàn cảnh${roomNames ? ` (tiêu biểu như ${roomNames})` : ''}. Bạn có thể bấm thẳng vào các thẻ gian phòng bên dưới để bước vào tham quan ngay!`;
+      } else if (topic === 'artifacts' || /\b(co vat|hien vat|bao vat|trong dong|tuong|gom|vu khi|long bao|nien dai|3d)\b/.test(norm)) {
+        if (finalArtifacts.length === 0 && sampleArtifacts.length > 0) finalArtifacts = sampleArtifacts;
+        const artNames = finalArtifacts.map((a) => `"${a.name}"`).join(', ');
+        reply = `Kho tư liệu số của bảo tàng hiện lưu giữ ${totalArtifactsCount} cổ vật đã được số hóa${artNames ? `, nổi bật như: ${artNames}` : ''}. Bạn có thể bấm vào thẻ hiện vật bên dưới để xem mô hình 3D và nghe thuyết minh đa ngôn ngữ!`;
+      } else if (/\b(thanh lap|lich su bao tang|kien truc|nam nao|ai xay|1929)\b/.test(norm)) {
+        reply = `${mName} được thành lập từ năm 1929 (tiền thân là Musée Blanchard de la Brosse), tọa lạc tại ${address}. Công trình mang kiến trúc Đông Dương (Indochine) đặc sắc kết hợp hài hòa nét truyền thống Việt Nam.`;
+      } else {
+        if (finalRooms.length === 0 && sampleRooms.length > 0) finalRooms = sampleRooms.slice(0, 2);
+        if (finalArtifacts.length === 0 && sampleArtifacts.length > 0) finalArtifacts = sampleArtifacts.slice(0, 2);
+        reply = `Tại ${mName} (${totalRoomsCount} gian phòng 360°, ${totalArtifactsCount} cổ vật số hóa), bạn có thể bấm vào các thẻ gợi ý bên dưới hoặc hỏi cụ thể hơn về tên cổ vật, thời kỳ lịch sử, chỉ đường bản đồ, giờ mở cửa (${morningH} | ${afternoonH}) hay cách đặt vé VietQR nhé!`;
       }
     }
 
@@ -588,8 +649,8 @@ ${contextText}
       topic,
       modelUsed: usedGemini ? modelName : 'heritage_rag_fallback',
       suggestedQuestions,
-      relatedRooms,
-      relatedArtifacts
+      relatedRooms: finalRooms,
+      relatedArtifacts: finalArtifacts
     };
   } finally {
     setInFlight(clientIp, false);
