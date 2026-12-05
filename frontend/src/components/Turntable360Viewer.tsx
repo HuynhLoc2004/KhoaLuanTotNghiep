@@ -58,7 +58,7 @@ export const Turntable360Viewer: React.FC<Turntable360ViewerProps> = ({
   hideControls = false,
   onClick
 }) => {
-  const { t, currentLang } = useClientTranslation();
+  const { t, currentLang, activeLanguages } = useClientTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -222,20 +222,24 @@ export const Turntable360Viewer: React.FC<Turntable360ViewerProps> = ({
     }
   }, [viewMode]);
 
-  // Tổng hợp danh sách các ngôn ngữ có thuyết minh giọng đọc
+  // Tổng hợp danh sách các ngôn ngữ có thuyết minh giọng đọc (chỉ hiển thị ngôn ngữ đang bật trong Admin)
   const availableAudioLangs = React.useMemo(() => {
+    const activeCodes = new Set((activeLanguages || []).map((l) => l.code.toLowerCase()));
+    const isAllowed = (code: string) => activeCodes.size === 0 || activeCodes.has(code.toLowerCase());
     const list: { code: string; label: string; url: string }[] = [];
-    if (audioNarrationUrl) {
+    if (audioNarrationUrl && isAllowed('vi')) {
       list.push({ code: 'vi', label: 'Tiếng Việt', url: audioNarrationUrl });
     }
     if (translations) {
       Object.entries(translations).forEach(([langCode, trans]: [string, any]) => {
+        if (!isAllowed(langCode)) return;
         if (trans && trans.audioNarrationUrl) {
           const already = list.find((x) => x.code === langCode || x.url === trans.audioNarrationUrl);
           if (!already) {
+            const langMeta = (activeLanguages || []).find((l) => l.code.toLowerCase() === langCode.toLowerCase());
             list.push({
               code: langCode,
-              label: langCode === 'vi' ? 'Tiếng Việt' : (langCode === 'en' ? 'English' : (langCode === 'fr' ? 'Français' : langCode.toUpperCase())),
+              label: langMeta?.nativeName || langMeta?.name || (langCode === 'vi' ? 'Tiếng Việt' : (langCode === 'en' ? 'English' : (langCode === 'fr' ? 'Français' : langCode.toUpperCase()))),
               url: trans.audioNarrationUrl
             });
           }
@@ -243,7 +247,7 @@ export const Turntable360Viewer: React.FC<Turntable360ViewerProps> = ({
       });
     }
     return list;
-  }, [audioNarrationUrl, translations]);
+  }, [audioNarrationUrl, translations, activeLanguages]);
 
   // Ngôn ngữ âm thanh đang chọn (ưu tiên theo currentLang của du khách, hoặc mục đầu tiên có voice)
   const [activeAudioLang, setActiveAudioLang] = useState<string>('default');

@@ -324,11 +324,13 @@ export const PublicArtifactView: React.FC<PublicArtifactViewProps> = ({
     url: string;
   }
 
-  // Tổng hợp tất cả các bản thu âm Voice AI hiện vật thực sự có sẵn (chống nhầm lẫn audio giữa các ngôn ngữ)
+  // Tổng hợp tất cả các bản thu âm Voice AI hiện vật thực sự có sẵn (chỉ hiển thị ngôn ngữ đang bật trong Admin)
   const availableVoices = React.useMemo<VoiceOption[]>(() => {
     if (!artifact) return [];
     const list: VoiceOption[] = [];
     const seenCodes = new Set<string>();
+    const activeCodes = new Set(displayLanguages.map((l) => l.code.toLowerCase()));
+    const isLangAllowed = (code: string) => activeCodes.size === 0 || activeCodes.has(code.toLowerCase());
 
     // 1. Kiểm tra audio tiếng Việt
     let viRaw = safeTranslations.vi?.audioNarrationUrl || '';
@@ -338,7 +340,7 @@ export const PublicArtifactView: React.FC<PublicArtifactViewProps> = ({
         viRaw = artifact.audioNarrationUrl;
       }
     }
-    if (viRaw && typeof viRaw === 'string' && viRaw.trim()) {
+    if (isLangAllowed('vi') && viRaw && typeof viRaw === 'string' && viRaw.trim()) {
       const u = viRaw.trim();
       list.push({
         code: 'vi',
@@ -354,7 +356,7 @@ export const PublicArtifactView: React.FC<PublicArtifactViewProps> = ({
     if (!enRaw && artifact.audioNarrationUrl && artifact.audioNarrationUrl.toLowerCase().includes('_en_')) {
       enRaw = artifact.audioNarrationUrl;
     }
-    if (enRaw && typeof enRaw === 'string' && enRaw.trim()) {
+    if (isLangAllowed('en') && enRaw && typeof enRaw === 'string' && enRaw.trim()) {
       const u = enRaw.trim();
       list.push({
         code: 'en',
@@ -365,9 +367,9 @@ export const PublicArtifactView: React.FC<PublicArtifactViewProps> = ({
       seenCodes.add('en');
     }
 
-    // 3. Kiểm tra các ngôn ngữ khác trong safeTranslations
+    // 3. Kiểm tra các ngôn ngữ khác trong safeTranslations (chỉ giữ lại ngôn ngữ đang bật)
     Object.entries(safeTranslations).forEach(([langCode, trans]: [string, any]) => {
-      if (seenCodes.has(langCode)) return;
+      if (seenCodes.has(langCode) || !isLangAllowed(langCode)) return;
       if (
         trans &&
         trans.audioNarrationUrl &&
@@ -375,7 +377,7 @@ export const PublicArtifactView: React.FC<PublicArtifactViewProps> = ({
         trans.audioNarrationUrl.trim()
       ) {
         const u = trans.audioNarrationUrl.trim();
-        const langMeta = displayLanguages.find((l) => l.code === langCode);
+        const langMeta = displayLanguages.find((l) => l.code.toLowerCase() === langCode.toLowerCase());
         list.push({
           code: langCode,
           label: langMeta?.nativeName || langMeta?.name || langCode.toUpperCase(),
