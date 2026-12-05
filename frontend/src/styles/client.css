@@ -261,8 +261,8 @@ html {
   justify-content: space-between;
   align-items: center;
   height: 64px;
-  gap: clamp(10px, 1.4vw, 24px);
-  padding: 0 clamp(12px, 1.8vw, 24px);
+  gap: clamp(6px, 1vw, 16px);
+  padding: 0 clamp(10px, 1.4vw, 20px);
   transition: height 0.35s ease, padding 0.35s ease;
   position: relative;
 }
@@ -274,13 +274,14 @@ html {
 .client-nav-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   text-decoration: none;
   color: #FFFFFF;
   cursor: pointer;
   justify-self: start;
   min-width: 0;
-  flex-shrink: 0;
+  max-width: 260px;
+  flex: 0 1 auto;
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
@@ -326,16 +327,20 @@ html {
   flex-direction: column;
   justify-content: center;
   gap: 2.5px;
+  min-width: 0;
 }
 
 /* Tên Bảo Tàng: Font Be Vietnam Pro chuẩn quốc tế, nét thanh lịch, không bị to bè thô ráp */
 .client-nav-title {
   font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
   font-weight: 600;
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   letter-spacing: 0.015em;
   color: #F8FAFC;
   line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: color 0.2s ease;
 }
 
@@ -409,8 +414,10 @@ html {
   align-items: center;
   justify-content: center;
   justify-self: center;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .client-nav-menu {
@@ -420,6 +427,10 @@ html {
   list-style: none;
   margin: 0;
   padding: 3px 5px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--c-radius-pill);
@@ -427,12 +438,16 @@ html {
   -webkit-backdrop-filter: blur(14px);
 }
 
+.client-nav-menu::-webkit-scrollbar {
+  display: none;
+}
+
 .client-nav-link {
   color: rgba(255, 255, 255, 0.85);
   text-decoration: none;
-  font-size: 0.84rem;
+  font-size: clamp(0.76rem, 0.88vw, 0.84rem);
   font-weight: 500;
-  padding: 6px clamp(8px, 1.1vw, 15px);
+  padding: 6px clamp(6px, 0.85vw, 13px);
   border-radius: var(--c-radius-pill);
   transition: var(--c-transition);
   display: inline-flex;
@@ -540,6 +555,8 @@ html {
   gap: clamp(6px, 0.8vw, 10px);
   min-width: 0;
   flex-shrink: 0;
+  position: relative;
+  z-index: 2;
 }
 
 .client-theme-toggle {

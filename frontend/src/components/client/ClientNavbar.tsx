@@ -364,7 +364,7 @@ export const ClientNavbar: React.FC<ClientNavbarProps> = ({
               aria-label="Chọn ngôn ngữ"
               title={`Ngôn ngữ: ${currentLangObj.name || 'Tiếng Việt'}`}
             >
-              <span className="client-nav-lang-code">{(currentLang || 'vi').toUpperCase()}</span>
+              <span className="client-nav-lang-code notranslate" translate="no">{(currentLang || 'vi').toUpperCase()}</span>
             </button>
 
             {isLangDropdownOpen && (
