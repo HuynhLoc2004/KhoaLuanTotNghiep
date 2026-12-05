@@ -195,6 +195,9 @@ export const PocStitchingPage: React.FC = () => {
   // Danh sách ảnh chọn hàng loạt từ máy (nếu có)
   const [batchFiles, setBatchFiles] = useState<File[]>([]);
   const [batchPreviews, setBatchPreviews] = useState<string[]>([]);
+  const appendFileInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [replacingFrameId, setReplacingFrameId] = useState<string | null>(null);
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [currentStep, setCurrentStep] = useState<number>(0);
@@ -549,8 +552,18 @@ export const PocStitchingPage: React.FC = () => {
     // Reset input để người dùng có thể chọn thêm nếu muốn
     e.target.value = '';
 
-    // Nếu chỉ có 1 file (thường là ảnh PANO toàn cảnh):
-    if (files.length === 1) {
+    // Nếu đang có sẵn 1 ảnh lẻ ở chế độ batch và người dùng tải thêm ảnh mới -> gộp thành chuỗi để kiểm tra & ghép
+    if (verifiedFrames.length === 0 && batchFiles.length > 0) {
+      const merged = [...batchFiles, ...files];
+      batchPreviews.forEach((u) => URL.revokeObjectURL(u));
+      setBatchFiles([]);
+      setBatchPreviews([]);
+      await verifyFrameSequence(merged, 'album');
+      return;
+    }
+
+    // Chỉ coi là 1 ảnh PANO đơn lẻ khi chưa có ảnh nào trong chuỗi; nếu đã có ảnh thì luôn nối thêm & kiểm tra
+    if (verifiedFrames.length === 0 && files.length === 1) {
       setBatchFiles(files);
       setBatchPreviews([URL.createObjectURL(files[0])]);
       setErrorMsg(null);
@@ -558,6 +571,106 @@ export const PocStitchingPage: React.FC = () => {
     }
 
     await verifyFrameSequence(files, 'album');
+  };
+
+  // Mở hộp thoại chọn file để thay thế trực tiếp 1 ảnh lỗi hoặc bất kỳ ảnh nào trong chuỗi
+  const handleTriggerReplaceFrame = (frameId: string) => {
+    setReplacingFrameId(frameId);
+    replaceFileInputRef.current?.click();
+  };
+
+  // Xử lý thay thế ảnh tại đúng vị trí cũ và kiểm tra lại độ khớp với ảnh trước & ảnh sau
+  const handleReplaceFrameFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetId = replacingFrameId;
+    e.target.value = '';
+    setReplacingFrameId(null);
+    if (!file || !targetId) return;
+
+    const targetIdx = verifiedFrames.findIndex((f) => f.id === targetId);
+    if (targetIdx === -1) return;
+
+    const oldFrame = verifiedFrames[targetIdx];
+    const newPreviewUrl = URL.createObjectURL(file);
+    if (oldFrame.previewUrl) URL.revokeObjectURL(oldFrame.previewUrl);
+
+    const prevServerPath = targetIdx > 0 ? verifiedFrames[targetIdx - 1]?.serverPath : undefined;
+
+    setVerifiedFrames((prev) =>
+      prev.map((item) =>
+        item.id === targetId
+          ? { ...item, file, previewUrl: newPreviewUrl, isVerifying: true }
+          : item
+      )
+    );
+    setErrorMsg(null);
+
+    try {
+      const formData = new FormData();
+      formData.append('frame', file);
+      if (prevServerPath) {
+        formData.append('prevFilePath', prevServerPath);
+      }
+      const res = await fetch(`${API_BASE}/stitch/verify-frame`, {
+        method: 'POST',
+        body: formData
+      });
+      const json = await res.json();
+      if (!json.success || !json.data) {
+        throw new Error(json.message || 'Lỗi kiểm tra ảnh thay thế');
+      }
+
+      const serverEval = json.data.evaluation || {};
+      const isPassed = serverEval.passed !== false && serverEval.checks?.overlap?.passed !== false;
+      const evalMsg = serverEval.feedback || serverEval.message || (isPassed ? 'Góc phòng đạt chuẩn' : 'Ảnh thay thế chưa đạt chuẩn');
+
+      const updatedList = verifiedFrames.map((item) =>
+        item.id === targetId
+          ? {
+            ...item,
+            file,
+            previewUrl: newPreviewUrl,
+            isVerifying: false,
+            serverPath: json.data.serverPath,
+            evaluation: {
+              ...serverEval,
+              passed: isPassed,
+              score: serverEval.score ?? (isPassed ? 95 : 30),
+              message: evalMsg
+            }
+          }
+          : item
+      );
+
+      setVerifiedFrames(updatedList);
+      if (!isPassed) {
+        const msg = `Góc nhìn ${targetIdx + 1}: ${evalMsg}`;
+        setErrorMsg(msg);
+        showToast(msg, 'error');
+      } else {
+        showToast(`Đã thay thế ảnh Góc nhìn ${targetIdx + 1} thành công!`, 'success');
+      }
+
+      // Kiểm tra lại độ khớp của các ảnh liền kề phía sau với ảnh mới thay
+      if (targetIdx + 1 < updatedList.length) {
+        await reverifySequenceOverlap(updatedList);
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'Không thể kiểm tra ảnh thay thế';
+      setVerifiedFrames((prev) =>
+        prev.map((item) =>
+          item.id === targetId
+            ? {
+              ...item,
+              isVerifying: false,
+              evaluation: { passed: false, score: 0, checks: {} as any, message: msg }
+            }
+            : item
+        )
+      );
+      setErrorMsg(msg);
+      showToast(msg, 'error');
+    }
   };
 
   // Kiểm tra lại độ khớp chồng lấn giữa các ảnh liền kề sau khi đảo/sắp xếp/xóa
@@ -1534,6 +1647,7 @@ export const PocStitchingPage: React.FC = () => {
                         <Upload size={20} />
                         <span>{t('stitching.uploadFiles', 'Chọn từ máy')}</span>
                         <input
+                          ref={appendFileInputRef}
                           type="file"
                           multiple
                           accept="image/*"
@@ -1542,6 +1656,14 @@ export const PocStitchingPage: React.FC = () => {
                           disabled={isProcessing}
                         />
                       </label>
+                      <input
+                        ref={replaceFileInputRef}
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={handleReplaceFrameFile}
+                        disabled={isProcessing}
+                      />
 
                       {/* Nút tải Video quét phòng (Chọn video, cần bấm xác nhận mới gửi lên server) */}
                       <label
@@ -1788,6 +1910,18 @@ export const PocStitchingPage: React.FC = () => {
                     {/* Thanh công cụ quản lý chuỗi ảnh góc quay */}
                     {totalFrames > 0 && (
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0 6px', alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ fontSize: '11px', padding: '4px 10px', display: 'flex', alignItems: 'center', gap: 5, borderRadius: '6px', color: 'var(--accent-gold, #d4a86a)', borderColor: 'rgba(212, 168, 106, 0.45)' }}
+                          onClick={() => appendFileInputRef.current?.click()}
+                          disabled={isProcessing}
+                          title="Tải thêm 1 hoặc nhiều góc ảnh bị thiếu từ máy"
+                        >
+                          <Plus size={12} />
+                          <span>Thêm ảnh</span>
+                        </button>
+
                         {verifiedFrames.length > 1 && (
                           <>
                             <button
@@ -1877,28 +2011,33 @@ export const PocStitchingPage: React.FC = () => {
                                 </span>
                               )}
 
-                              {!frame.isVerifying && frame.evaluation?.passed === false && (
-                                <span
+                              {!frame.isVerifying && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleTriggerReplaceFrame(frame.id)}
+                                  disabled={isProcessing}
                                   style={{
                                     position: 'absolute',
                                     bottom: 4,
                                     right: 4,
                                     zIndex: 4,
-                                    backgroundColor: 'rgba(220, 38, 38, 0.92)',
+                                    backgroundColor: isFailed ? 'rgba(220, 38, 38, 0.94)' : 'rgba(0, 0, 0, 0.72)',
                                     color: '#fff',
+                                    border: isFailed ? '1px solid #fca5a5' : '1px solid rgba(255,255,255,0.2)',
                                     fontSize: '10px',
                                     fontWeight: 700,
-                                    padding: '2px 5px',
+                                    padding: '2px 6px',
                                     borderRadius: '4px',
                                     display: 'inline-flex',
                                     alignItems: 'center',
-                                    gap: 3
+                                    gap: 3,
+                                    cursor: 'pointer'
                                   }}
-                                  title={frame.evaluation?.message || 'Ảnh bị lệch hoặc không đạt chuẩn'}
+                                  title={isFailed ? `${frame.evaluation?.message || 'Ảnh bị lệch'} — Bấm để chọn ảnh thay thế` : 'Thay thế ảnh ở vị trí này'}
                                 >
-                                  <AlertTriangle size={10} />
-                                  <span>Lệch/Lỗi</span>
-                                </span>
+                                  <RotateCw size={10} />
+                                  <span>{isFailed ? 'Thay ảnh lỗi' : 'Thay'}</span>
+                                </button>
                               )}
 
                               {/* Nút dịch chuyển vị trí ảnh trong chuỗi */}
